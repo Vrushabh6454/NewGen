@@ -1,0 +1,67 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "newgen"
+version = "0.1.0"
+description = "NewGen — a personal, self-hosted agent layer that perceives, understands, and acts on the user's computer."
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+
+dependencies = [
+    # Core
+    "pydantic>=2.0",
+
+    # Gemini API
+    "google-genai>=1.0",
+
+    # Local LLM (llama.cpp Python bindings)
+    # "llama-cpp-python>=0.3", # Commented out due to Windows long path limits during pip install
+
+    # Perception
+    "pyautogui>=0.9",       # Screen actions (mouse, keyboard)
+    "Pillow>=10.0",         # Image processing
+    "mss>=9.0",             # Fast screen capture
+    "comtypes>=1.4",        # Windows UI Automation COM interfaces
+
+    # OCR
+    "pytesseract>=0.3",     # Tesseract OCR wrapper
+
+    # Database
+    "aiosqlite>=0.20",      # Async SQLite for audit/memory
+
+    # Utilities
+    "imagehash>=4.3",       # Perceptual image hashing for frame cache
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=5.0",
+    "ruff>=0.6",
+    "mypy>=1.11",
+]
+
+[project.scripts]
+newgen = "newgen.main:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"

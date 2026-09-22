@@ -1,0 +1,546 @@
+{
+  "edges": [
+    {
+      "source": "src__newgen__main.py",
+      "target": "src__newgen__experience__text_interface.py",
+      "type": "imports"
+    },
+    {
+      "source": "src__newgen__core__context_engine.py",
+      "target": "src__newgen__core__contracts.py",
+      "type": "imports"
+    },
+    {
+      "source": "src__newgen__core__kernel.py",
+      "target": "src__newgen__core__contracts.py",
+      "type": "imports"
+    },
+    {
+      "source": "src__newgen__core__kernel.py",
+      "target": "src__newgen__core__context_engine.py",
+      "type": "imports"
+    },
+    {
+      "source": "src__newgen__core__kernel.py",
+      "target": "src__newgen__core__router.py",
+      "type": "imports"
+    },
+    {
+      "source": "src__newgen__core__kernel.py",
+      "target": "src__newgen__core__verifier.py",
+      "type": "imports"
+    },
+    {
+      "source": "src__newgen__core__kernel.py",
+      "target": "src__newgen__events__event_bus.py",
+      "type": "imports"
+    },
+    {
+      "source": "src__newgen__core__kernel.py",
+      "target": "src__newgen__executor__screen_actions.py",
+      "type": "imports"
+    },
+    {
+      "source": "src__newgen__core__kernel.py",
+      "target": "src__newgen__memory__working.py",
+      "type": "imports"
+    },
+    {
+      "source": "src__newgen__core__kernel.py",
+      "target": "src__newgen__perception__accessibility.py",
+      "type": "imports"
+    },
+    {
+      "source": "src__newgen__core__kernel.py",
+      "target": "src__newgen__perception__ocr.py",
+      "type": "imports"
+    },
+    {
+      "source": "src__newgen__core__kernel.py",
+      "target": "src__newgen__security__audit_log.py",
+      "type": "imports"
+    },
+    {
+      "source": "src__newgen__core__kernel.py",
+      "target": "src__newgen__security__policy_gate.py",
+      "type": "imports"
+    },
+    {
+      "source": "src__newgen__core__router.py",
+      "target": "src__newgen__core__contracts.py",
+      "type": "imports"
+    },
+    {
+      "source": "src__newgen__core__verifier.py",
+      "target": "src__newgen__core__contracts.py",
+      "type": "imports"
+    },
+    {
+      "source": "src__newgen__executor__screen_actions.py",
+      "target": "src__newgen__core__contracts.py",
+      "type": "imports"
+    },
+    {
+      "source": "src__newgen__executor__screen_actions.py",
+      "target": "src__newgen__perception__accessibility.py",
+      "type": "imports"
+    },
+    {
+      "source": "src__newgen__experience__text_interface.py",
+      "target": "src__newgen__core__kernel.py",
+      "type": "imports"
+    },
+    {
+      "source": "src__newgen__experience__text_interface.py",
+      "target": "src__newgen__config__settings.py",
+      "type": "imports"
+    },
+    {
+      "source": "src__newgen__experience__text_interface.py",
+      "target": "src__newgen__providers__gemini__llm.py",
+      "type": "imports"
+    },
+    {
+      "source": "src__newgen__experience__text_interface.py",
+      "target": "src__newgen__providers__gemini__vision.py",
+      "type": "imports"
+    },
+    {
+      "source": "src__newgen__experience__text_interface.py",
+      "target": "src__newgen__providers__local__llm.py",
+      "type": "imports"
+    },
+    {
+      "source": "src__newgen__perception__vision_gateway.py",
+      "target": "src__newgen__core__contracts.py",
+      "type": "imports"
+    },
+    {
+      "source": "src__newgen__perception__vision_gateway.py",
+      "target": "src__newgen__perception__frame_buffer.py",
+      "type": "imports"
+    },
+    {
+      "source": "src__newgen__perception__vision_gateway.py",
+      "target": "src__newgen__providers__interfaces.py",
+      "type": "imports"
+    },
+    {
+      "source": "src__newgen__providers__gemini__llm.py",
+      "target": "src__newgen__providers__interfaces.py",
+      "type": "imports"
+    },
+    {
+      "source": "src__newgen__providers__gemini__vision.py",
+      "target": "src__newgen__providers__interfaces.py",
+      "type": "imports"
+    },
+    {
+      "source": "src__newgen__providers__local__llm.py",
+      "target": "src__newgen__providers__interfaces.py",
+      "type": "imports"
+    },
+    {
+      "source": "src__newgen__security__audit_log.py",
+      "target": "src__newgen__core__contracts.py",
+      "type": "imports"
+    },
+    {
+      "source": "src__newgen__security__policy_gate.py",
+      "target": "src__newgen__core__contracts.py",
+      "type": "imports"
+    },
+    {
+      "source": "src__newgen__security__policy_gate.py",
+      "target": "src__newgen__security__risk_tiers.py",
+      "type": "imports"
+    },
+    {
+      "source": "src__newgen__security__risk_tiers.py",
+      "target": "src__newgen__core__contracts.py",
+      "type": "imports"
+    }
+  ],
+  "nodes": {
+    "src__newgen____init__.py": {
+      "detail_file": "nodes/src__newgen____init__.py.md",
+      "name": "__init__.py",
+      "path": "src\\newgen\\__init__.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__config____init__.py": {
+      "detail_file": "nodes/src__newgen__config____init__.py.md",
+      "name": "__init__.py",
+      "path": "src\\newgen\\config\\__init__.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__config__settings.py": {
+      "detail_file": "nodes/src__newgen__config__settings.py.md",
+      "name": "settings.py",
+      "path": "src\\newgen\\config\\settings.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__core____init__.py": {
+      "detail_file": "nodes/src__newgen__core____init__.py.md",
+      "name": "__init__.py",
+      "path": "src\\newgen\\core\\__init__.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__core__context_engine.py": {
+      "detail_file": "nodes/src__newgen__core__context_engine.py.md",
+      "name": "context_engine.py",
+      "path": "src\\newgen\\core\\context_engine.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__core__contracts.py": {
+      "detail_file": "nodes/src__newgen__core__contracts.py.md",
+      "name": "contracts.py",
+      "path": "src\\newgen\\core\\contracts.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__core__kernel.py": {
+      "detail_file": "nodes/src__newgen__core__kernel.py.md",
+      "name": "kernel.py",
+      "path": "src\\newgen\\core\\kernel.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__core__router.py": {
+      "detail_file": "nodes/src__newgen__core__router.py.md",
+      "name": "router.py",
+      "path": "src\\newgen\\core\\router.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__core__verifier.py": {
+      "detail_file": "nodes/src__newgen__core__verifier.py.md",
+      "name": "verifier.py",
+      "path": "src\\newgen\\core\\verifier.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__events____init__.py": {
+      "detail_file": "nodes/src__newgen__events____init__.py.md",
+      "name": "__init__.py",
+      "path": "src\\newgen\\events\\__init__.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__events__event_bus.py": {
+      "detail_file": "nodes/src__newgen__events__event_bus.py.md",
+      "name": "event_bus.py",
+      "path": "src\\newgen\\events\\event_bus.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__executor____init__.py": {
+      "detail_file": "nodes/src__newgen__executor____init__.py.md",
+      "name": "__init__.py",
+      "path": "src\\newgen\\executor\\__init__.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__executor__screen_actions.py": {
+      "detail_file": "nodes/src__newgen__executor__screen_actions.py.md",
+      "name": "screen_actions.py",
+      "path": "src\\newgen\\executor\\screen_actions.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__experience____init__.py": {
+      "detail_file": "nodes/src__newgen__experience____init__.py.md",
+      "name": "__init__.py",
+      "path": "src\\newgen\\experience\\__init__.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__experience__text_interface.py": {
+      "detail_file": "nodes/src__newgen__experience__text_interface.py.md",
+      "name": "text_interface.py",
+      "path": "src\\newgen\\experience\\text_interface.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__governance____init__.py": {
+      "detail_file": "nodes/src__newgen__governance____init__.py.md",
+      "name": "__init__.py",
+      "path": "src\\newgen\\governance\\__init__.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__governance__cost_budget.py": {
+      "detail_file": "nodes/src__newgen__governance__cost_budget.py.md",
+      "name": "cost_budget.py",
+      "path": "src\\newgen\\governance\\cost_budget.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__main.py": {
+      "detail_file": "nodes/src__newgen__main.py.md",
+      "name": "main.py",
+      "path": "src\\newgen\\main.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__memory____init__.py": {
+      "detail_file": "nodes/src__newgen__memory____init__.py.md",
+      "name": "__init__.py",
+      "path": "src\\newgen\\memory\\__init__.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__memory__working.py": {
+      "detail_file": "nodes/src__newgen__memory__working.py.md",
+      "name": "working.py",
+      "path": "src\\newgen\\memory\\working.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__perception____init__.py": {
+      "detail_file": "nodes/src__newgen__perception____init__.py.md",
+      "name": "__init__.py",
+      "path": "src\\newgen\\perception\\__init__.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__perception__accessibility.py": {
+      "detail_file": "nodes/src__newgen__perception__accessibility.py.md",
+      "name": "accessibility.py",
+      "path": "src\\newgen\\perception\\accessibility.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__perception__frame_buffer.py": {
+      "detail_file": "nodes/src__newgen__perception__frame_buffer.py.md",
+      "name": "frame_buffer.py",
+      "path": "src\\newgen\\perception\\frame_buffer.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__perception__ocr.py": {
+      "detail_file": "nodes/src__newgen__perception__ocr.py.md",
+      "name": "ocr.py",
+      "path": "src\\newgen\\perception\\ocr.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__perception__vision_gateway.py": {
+      "detail_file": "nodes/src__newgen__perception__vision_gateway.py.md",
+      "name": "vision_gateway.py",
+      "path": "src\\newgen\\perception\\vision_gateway.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__providers____init__.py": {
+      "detail_file": "nodes/src__newgen__providers____init__.py.md",
+      "name": "__init__.py",
+      "path": "src\\newgen\\providers\\__init__.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__providers__gemini____init__.py": {
+      "detail_file": "nodes/src__newgen__providers__gemini____init__.py.md",
+      "name": "__init__.py",
+      "path": "src\\newgen\\providers\\gemini\\__init__.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__providers__gemini__llm.py": {
+      "detail_file": "nodes/src__newgen__providers__gemini__llm.py.md",
+      "name": "llm.py",
+      "path": "src\\newgen\\providers\\gemini\\llm.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__providers__gemini__vision.py": {
+      "detail_file": "nodes/src__newgen__providers__gemini__vision.py.md",
+      "name": "vision.py",
+      "path": "src\\newgen\\providers\\gemini\\vision.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__providers__interfaces.py": {
+      "detail_file": "nodes/src__newgen__providers__interfaces.py.md",
+      "name": "interfaces.py",
+      "path": "src\\newgen\\providers\\interfaces.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__providers__local____init__.py": {
+      "detail_file": "nodes/src__newgen__providers__local____init__.py.md",
+      "name": "__init__.py",
+      "path": "src\\newgen\\providers\\local\\__init__.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__providers__local__llm.py": {
+      "detail_file": "nodes/src__newgen__providers__local__llm.py.md",
+      "name": "llm.py",
+      "path": "src\\newgen\\providers\\local\\llm.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__security____init__.py": {
+      "detail_file": "nodes/src__newgen__security____init__.py.md",
+      "name": "__init__.py",
+      "path": "src\\newgen\\security\\__init__.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__security__audit_log.py": {
+      "detail_file": "nodes/src__newgen__security__audit_log.py.md",
+      "name": "audit_log.py",
+      "path": "src\\newgen\\security\\audit_log.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__security__policy_gate.py": {
+      "detail_file": "nodes/src__newgen__security__policy_gate.py.md",
+      "name": "policy_gate.py",
+      "path": "src\\newgen\\security\\policy_gate.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__security__risk_tiers.py": {
+      "detail_file": "nodes/src__newgen__security__risk_tiers.py.md",
+      "name": "risk_tiers.py",
+      "path": "src\\newgen\\security\\risk_tiers.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "tests____init__.py": {
+      "detail_file": "nodes/tests____init__.py.md",
+      "name": "__init__.py",
+      "path": "tests\\__init__.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "tests__test_contracts.py": {
+      "detail_file": "nodes/tests__test_contracts.py.md",
+      "name": "test_contracts.py",
+      "path": "tests\\test_contracts.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "tests__test_kernel.py": {
+      "detail_file": "nodes/tests__test_kernel.py.md",
+      "name": "test_kernel.py",
+      "path": "tests\\test_kernel.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "tests__test_policy_gate.py": {
+      "detail_file": "nodes/tests__test_policy_gate.py.md",
+      "name": "test_policy_gate.py",
+      "path": "tests\\test_policy_gate.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "tests__test_router.py": {
+      "detail_file": "nodes/tests__test_router.py.md",
+      "name": "test_router.py",
+      "path": "tests\\test_router.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "tests__test_verifier.py": {
+      "detail_file": "nodes/tests__test_verifier.py.md",
+      "name": "test_verifier.py",
+      "path": "tests\\test_verifier.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    }
+  },
+  "updated_at": "2026-09-22T03:50:54Z",
+  "version": 1
+}
