@@ -41,8 +41,8 @@ DETERMINISTIC_INTENTS: set[IntentCategory] = {
 
 # Intent categories that the local model CAN handle if confidence is high
 LOCAL_CAPABLE_INTENTS: set[IntentCategory] = {
-    IntentCategory.COMPUTER_ACTION,  # Simple actions like "open Chrome"
     IntentCategory.INFORMATION_QUERY,  # Simple Q&A the local model can handle
+    IntentCategory.COMPUTER_ACTION,  # Handled by heuristic planner when Gemini is down
 }
 
 
@@ -154,7 +154,7 @@ class ModelRouter:
         normalized = raw_input.strip().lower()
 
         # "open <app>" is the canonical deterministic fast path
-        if normalized == "open" or normalized.startswith("open "):
+        if normalized == "open" or (normalized.startswith("open ") and len(normalized.split()) <= 3):
             logger.info("DETERMINISTIC (pre-classifier): app launch detected")
             return RouteDecision.DETERMINISTIC
 

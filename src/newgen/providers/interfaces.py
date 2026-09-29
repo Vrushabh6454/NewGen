@@ -87,6 +87,14 @@ class LLMProvider(ABC):
         ...
 
     @abstractmethod
+    async def generate_stream(self, prompt: str): # -> AsyncGenerator[str, None]
+        """Stream text generation without structured context.
+
+        Yields chunks of generated text as they become available.
+        """
+        ...
+
+    @abstractmethod
     def get_name(self) -> str:
         """Return the provider name (e.g., 'gemini', 'local-llama-cpp')."""
         ...

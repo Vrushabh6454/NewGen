@@ -31,7 +31,7 @@ class Settings:
 
     # Gemini provider
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"  # Configurable — not hard-coded
+    gemini_model: str = "gemini-3.8-flash"  # Configurable — not hard-coded
 
     # Local LLM (llama.cpp)
     local_model_path: str = ""
@@ -61,6 +61,12 @@ class Settings:
         Returns:
             Populated Settings instance.
         """
+        try:
+            from dotenv import load_dotenv
+            load_dotenv()
+        except ImportError:
+            logger.debug("python-dotenv not installed, skipping .env file load")
+
         settings = cls()
         path = config_path or DEFAULT_CONFIG_PATH
 

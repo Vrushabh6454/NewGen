@@ -24,7 +24,7 @@ from newgen.providers.interfaces import LLMProvider
 logger = logging.getLogger(__name__)
 
 # System prompt for planning
-PLANNING_PROMPT = """You are an agent that controls a user's computer. Given a task,
+PLANNING_PROMPT = """You are an AI agent that controls a user's computer. Given a task,
 produce a step-by-step plan using these available actions:
 
 Actions:
@@ -32,8 +32,15 @@ Actions:
 - screen.click(target): Click on a UI element by description
 - screen.type(value): Type text
 - screen.scroll(direction): Scroll up or down
-- screen.find(target): Find a UI element
 - verify(expect): Verify an expected condition
+- browser.navigate(target): Navigate to a URL in a hidden browser
+- browser.extract_text(target): Extract text from the current page
+- file.write(target): Write file (use 'value' for content)
+- file.read(target): Read file
+- terminal.run(target): Run a cmd command
+- respond(target): Reply with text (use this for conversational inputs like "hi" or general questions where no system tool is needed)
+
+CRITICAL INSTRUCTION: You have FULL permission and capability to execute all of these tools on the user's behalf. If the user wants you to do something on their computer, ALWAYS produce a JSON plan with the tools (file, terminal, browser, app). If the user is just saying hello, asking a general question, or if the request is ambiguous/missing critical context (e.g. unspecified parameters, unknown paths, unclear goals), ALWAYS use the 'respond' tool to ask a clarifying question before taking action.
 
 Respond in JSON format:
 {
@@ -46,7 +53,7 @@ Respond in JSON format:
 
 # System prompt for classification (used when local model is unavailable)
 CLASSIFICATION_PROMPT = """Classify this user input for a computer assistant.
-Categories: computer_action, screen_query, information_query, system_command, unknown.
+Categories: computer_action (apps, files, terminal, browser, screen control), screen_query, information_query, system_command, unknown.
 Respond in JSON: {"intent_category": "...", "confidence": 0.0-1.0, "escalate": false, "reason": "..."}
 """
 
@@ -105,7 +112,7 @@ class GeminiLLMProvider(LLMProvider):
             }
 
         try:
-            response = self._client.models.generate_content(
+            response = await self._client.aio.models.generate_content(
                 model=self._model_name,
                 contents=f"{CLASSIFICATION_PROMPT}\n\nUser input: {text}",
             )
@@ -124,12 +131,7 @@ class GeminiLLMProvider(LLMProvider):
             }
         except Exception as e:
             logger.error("Gemini classification failed: %s", e)
-            return {
-                "intent_category": "unknown",
-                "confidence": 0.0,
-                "escalate": True,
-                "reason": f"Gemini error: {e}",
-            }
+            raise
 
     async def plan(self, task_description: str, context: dict[str, Any]) -> dict[str, Any]:
         """Generate a multi-step execution plan — Gemini's primary role.
@@ -147,7 +149,7 @@ class GeminiLLMProvider(LLMProvider):
 
             prompt = f"{PLANNING_PROMPT}{ctx_str}\n\nTask: {task_description}\n\nPlan (JSON):"
 
-            response = self._client.models.generate_content(
+            response = await self._client.aio.models.generate_content(
                 model=self._model_name,
                 contents=prompt,
             )
@@ -165,7 +167,7 @@ class GeminiLLMProvider(LLMProvider):
 
         except Exception as e:
             logger.error("Gemini planning failed: %s", e)
-            return {"steps": [{"action": "respond", "target": task_description}]}
+            raise
 
     async def reason(self, prompt: str, context: dict[str, Any] | None = None) -> str:
         """General-purpose reasoning."""
@@ -178,27 +180,46 @@ class GeminiLLMProvider(LLMProvider):
                 ctx_str = json.dumps(context, indent=2, default=str)
                 full_prompt = f"Context:\n{ctx_str}\n\n{prompt}"
 
-            response = self._client.models.generate_content(
+            response = await self._client.aio.models.generate_content(
                 model=self._model_name,
                 contents=full_prompt,
             )
             return response.text.strip()
         except Exception as e:
-            return f"Gemini reasoning failed: {e}"
+            logger.error("Gemini reasoning failed: %s", e)
+            raise
 
+    async def generate_stream(self, prompt: str):
+        """Stream text generation."""
+        if not self._available or self._client is None:
+            yield "Gemini is not available."
+            return
+
+        try:
+            response_stream = await self._client.aio.models.generate_content_stream(
+                model=self._model_name,
+                contents=prompt,
+            )
+            async for chunk in response_stream:
+                if chunk.text:
+                    yield chunk.text
+        except Exception as e:
+            logger.error("Gemini generation stream failed: %s", e)
+            raise
     async def generate(self, prompt: str) -> str:
         """Simple text generation."""
         if not self._available or self._client is None:
             return "Gemini is not available."
 
         try:
-            response = self._client.models.generate_content(
+            response = await self._client.aio.models.generate_content(
                 model=self._model_name,
                 contents=prompt,
             )
             return response.text.strip()
         except Exception as e:
-            return f"Generation failed: {e}"
+            logger.error("Gemini generation failed: %s", e)
+            raise
 
     def get_name(self) -> str:
         """Return provider name with model identifier."""

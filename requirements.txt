@@ -12,6 +12,8 @@ comtypes>=1.4
 pytesseract>=0.3
 aiosqlite>=0.20
 imagehash>=4.3
+python-dotenv>=1.0.0
+PyQt6-WebEngine>=6.7
 
 # Dev dependencies
 pytest>=8.0

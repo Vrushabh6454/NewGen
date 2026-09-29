@@ -72,6 +72,14 @@ class AgentKernel:
         self._policy_gate = policy_gate or PolicyGate()
         self._verifier = verifier or Verifier()
         self._event_bus = event_bus or EventBus()
+        
+        # Tool Registry
+        from newgen.core.tool_registry import ToolRegistry
+        self._tool_registry = ToolRegistry()
+        
+        # Decision Fabric
+        from newgen.decision.decision_fabric import DecisionFabric
+        self._decision_fabric = DecisionFabric()
 
         # Perception
         self._accessibility = accessibility or AccessibilityPerception()
@@ -83,25 +91,113 @@ class AgentKernel:
         )
 
         # Context & Memory
-        self._working_memory = working_memory or WorkingMemory()
+        from newgen.memory.memory_manager import MemoryManager
+        self._memory = MemoryManager()
         self._context_engine = context_engine or ContextEngine(
-            working_memory=self._working_memory
+            memory_manager=self._memory
         )
 
         # Audit
         self._audit_log = audit_log or AuditLog()
 
         # Providers (set via configure_providers)
-        self._llm_provider = llm_provider
+        self._primary_llm: Any = llm_provider
+        self._fallback_llm: Any = None
         self._vision_provider = vision_provider
 
         # Active tasks
         self._tasks: dict[str, TaskState] = {}
+        self._primary_cooldown_until = 0.0
+        
+        # Callbacks
+        self._confirmation_callback = None
+
+    def set_confirmation_callback(self, callback) -> None:
+        """Set an async callback to request user confirmation for gated actions.
+        Callback signature: async def confirm(action: str, target: str) -> bool
+        """
+        self._confirmation_callback = callback
+
+    def get_task(self, task_id: str) -> TaskState | None:
+        """Get a task by its ID."""
+        return self._tasks.get(task_id)
+
+    def shutdown(self) -> None:
+        """Shutdown the kernel and safely close resources."""
+        if hasattr(self, "_memory"):
+            self._memory.shutdown()
+        logger.info("AgentKernel shut down.")
 
     def initialize(self) -> None:
         """Initialize all subsystems."""
         self._audit_log.initialize()
+        self._register_builtin_tools()
+        import os
+        from newgen.decision.jev_decision_provider import JevDecisionProvider
+        from newgen.decision.decision_cache_provider import DecisionCacheProvider
+        
+        # Wire up L1 Decision Cache
+        self._decision_fabric.register_provider(DecisionCacheProvider())
+        
+        # Wire up the real TypeSafe AI Jev model as the L2 provider
+        jev_provider = JevDecisionProvider(api_key=os.getenv("TYPESAFE_API_KEY"))
+        self._decision_fabric.register_provider(jev_provider)
+            
         logger.info("Agent Kernel initialized")
+        
+    def _register_builtin_tools(self) -> None:
+        """Register Phase 0 built-in screen tools and Phase 2 file/terminal tools."""
+        # 1. Screen Tools
+        for name, func in [
+            ("app.launch", self._screen_executor.launch_app),
+            ("screen.click", self._screen_executor.click),
+            ("screen.type", self._screen_executor.type_text),
+            ("screen.scroll", self._screen_executor.scroll),
+        ]:
+            desc = self._screen_executor.get_tool_descriptor(name)
+            if desc:
+                # Wrap sync screen_executor methods to handle returned result object
+                def make_handler(f):
+                    def handler(*args, **kwargs):
+                        res = f(*args, **kwargs)
+                        return res.message if hasattr(res, "message") else str(res)
+                    return handler
+                self._tool_registry.register(desc, make_handler(func))
+                
+        # 2. File Tools
+        from newgen.executor.file_actions import FileExecutor
+        self._file_executor = FileExecutor()
+        for desc in self._file_executor.get_tool_descriptors():
+            if desc.name == "file.read":
+                self._tool_registry.register(desc, self._file_executor.read_file)
+            elif desc.name == "file.write":
+                self._tool_registry.register(desc, self._file_executor.write_file)
+            elif desc.name == "file.delete":
+                self._tool_registry.register(desc, self._file_executor.delete_file)
+            elif desc.name == "file.list":
+                self._tool_registry.register(desc, self._file_executor.list_directory)
+                
+        # 3. Terminal Tools
+        from newgen.executor.terminal_actions import TerminalExecutor
+        self._terminal_executor = TerminalExecutor()
+        for desc in self._terminal_executor.get_tool_descriptors():
+            if desc.name == "terminal.run":
+                self._tool_registry.register(desc, self._terminal_executor.run_command)
+                
+        # 4. Browser Tools
+        from newgen.executor.browser_actions import BrowserExecutor
+        self._browser_executor = BrowserExecutor()
+        for desc in self._browser_executor.get_tool_descriptors():
+            if desc.name == "browser.navigate":
+                self._tool_registry.register(desc, self._browser_executor.navigate)
+            elif desc.name == "browser.click":
+                self._tool_registry.register(desc, self._browser_executor.click)
+            elif desc.name == "browser.type":
+                self._tool_registry.register(desc, self._browser_executor.type_text)
+            elif desc.name == "browser.extract_text":
+                self._tool_registry.register(desc, self._browser_executor.extract_text)
+            elif desc.name == "browser.close":
+                self._tool_registry.register(desc, self._browser_executor.close)
 
     async def process(self, raw_input: str) -> str:
         """Process a user input through the full kernel loop.
@@ -141,7 +237,36 @@ class AgentKernel:
             )
             return f"Error: {e}"
         finally:
-            self._working_memory.clear_temp(task.id)
+            self._memory.working.clear_temp(task.id)
+
+    async def process_stream(self, raw_input: str):
+        """Process a user input through the full kernel loop, streaming the final response."""
+        start_time = time.monotonic()
+        task = TaskState(raw_input=raw_input)
+        task.update_status(TaskStatus.RUNNING)
+        self._tasks[task.id] = task
+
+        await self._event_bus.publish(
+            Event(type=EventType.TASK_STARTED, data={"task_id": task.id})
+        )
+
+        try:
+            full_result = ""
+            async for chunk in self._execute_task_stream(task, start_time):
+                full_result += chunk
+                yield chunk
+            task.result = full_result
+        except Exception as e:
+            logger.error("Task %s failed with exception: %s", task.id, e)
+            task.error = str(e)
+            task.update_status(TaskStatus.FAILED)
+            await self._record_audit(task, start_time, success=False)
+            await self._event_bus.publish(
+                Event(type=EventType.TASK_FAILED, data={"task_id": task.id, "error": str(e)})
+            )
+            yield f"Error: {e}"
+        finally:
+            self._memory.working.clear_temp(task.id)
 
     async def _execute_task(self, task: TaskState, start_time: float) -> str:
         """Execute the full kernel loop for a task.
@@ -152,7 +277,9 @@ class AgentKernel:
         pre_route = self._router.route_raw(task.raw_input)
 
         if pre_route == RouteDecision.DETERMINISTIC:
-            return await self._handle_deterministic(task, start_time)
+            det_res = await self._handle_deterministic(task, start_time)
+            if det_res is not None:
+                return det_res
 
         # --- Step 2: Classify intent (local model) ---
         intent = await self._classify_intent(task)
@@ -167,10 +294,28 @@ class AgentKernel:
             self._context_engine.add_screen_context(context, screen_desc)
 
         # --- Step 4: Route ---
-        route = self._router.route(intent)
-
+        from newgen.decision.decision_request import DecisionRequest
+        
+        req = DecisionRequest(
+            task_state=task,
+            question="Should this task be routed locally or to the cloud?",
+            context={"intent": intent.model_dump() if intent else None}
+        )
+        decision_result = await self._decision_fabric.decide(req)
+        
+        if decision_result.decision == "cloud" or (not decision_result.decision and self._router.route(intent) == RouteDecision.CLOUD):
+            route = RouteDecision.CLOUD
+        elif decision_result.decision == "local" or (not decision_result.decision and self._router.route(intent) == RouteDecision.LOCAL):
+            route = RouteDecision.LOCAL
+        else:
+            route = self._router.route(intent)
+            
         if route == RouteDecision.DETERMINISTIC:
-            return await self._handle_deterministic(task, start_time)
+            det_res = await self._handle_deterministic(task, start_time)
+            if det_res is not None:
+                return det_res
+            # If deterministic router failed to handle it, treat as LOCAL
+            route = RouteDecision.LOCAL
 
         # --- Step 5: Plan ---
         plan = await self._create_plan(task, route, context)
@@ -183,7 +328,7 @@ class AgentKernel:
 
         # --- Record audit & memory ---
         await self._record_audit(task, start_time, success=True)
-        self._record_memory(task)
+        self._memory.record_turn(task.raw_input, task.result, task.id, success=True)
 
         await self._event_bus.publish(
             Event(
@@ -193,6 +338,89 @@ class AgentKernel:
         )
 
         return result
+
+    async def _execute_task_stream(self, task: TaskState, start_time: float):
+        """Execute the full kernel loop, yielding streamed responses."""
+        pre_route = self._router.route_raw(task.raw_input)
+        if pre_route == RouteDecision.DETERMINISTIC:
+            det_res = await self._handle_deterministic(task, start_time)
+            if det_res is not None:
+                yield det_res
+                return
+
+        intent = await self._classify_intent(task)
+        task.intent = intent
+
+        context = self._context_engine.assemble(task)
+        if self._context_engine.needs_screen_state(intent):
+            screen_desc = self._get_screen_description()
+            self._context_engine.add_screen_context(context, screen_desc)
+
+        from newgen.decision.decision_request import DecisionRequest
+        
+        req = DecisionRequest(
+            task_state=task,
+            question="Should this task be routed locally or to the cloud?",
+            context={"intent": intent.model_dump() if intent else None}
+        )
+        decision_result = await self._decision_fabric.decide(req)
+        
+        if decision_result.decision == "cloud" or (not decision_result.decision and self._router.route(intent) == RouteDecision.CLOUD):
+            route = RouteDecision.CLOUD
+        elif decision_result.decision == "local" or (not decision_result.decision and self._router.route(intent) == RouteDecision.LOCAL):
+            route = RouteDecision.LOCAL
+        else:
+            route = self._router.route(intent)
+            
+        if route == RouteDecision.DETERMINISTIC:
+            det_res = await self._handle_deterministic(task, start_time)
+            if det_res is not None:
+                yield det_res
+                return
+            route = RouteDecision.LOCAL
+
+        max_replans = 3
+        replan_count = 0
+        full_result = ""
+        
+        while replan_count < max_replans:
+            plan = await self._create_plan(task, route, context)
+            task.plan = plan
+
+            full_result = ""
+            replan_requested = False
+            async for chunk in self._execute_plan_stream(task, plan):
+                full_result += chunk
+                if "[REPLAN_REQUIRED]" in chunk:
+                    replan_requested = True
+                else:
+                    yield chunk
+            
+            if not replan_requested:
+                break
+                
+            replan_count += 1
+            if replan_count < max_replans:
+                logger.info("Replanning %d/%d", replan_count, max_replans)
+                context["previous_result"] = full_result
+                task.update_status(TaskStatus.REPLANNING)
+            else:
+                logger.warning("Max replans reached. Aborting.")
+
+        task.result = full_result
+        if task.status != TaskStatus.FAILED:
+            task.update_status(TaskStatus.COMPLETED)
+            
+        await self._record_audit(task, start_time, success=True)
+        logger.info("MEMORY: Recording task result (%d chars): '%s'", len(full_result), full_result[:80])
+        self._memory.record_turn(task.raw_input, full_result, task.id, success=True)
+
+        await self._event_bus.publish(
+            Event(
+                type=EventType.TASK_COMPLETED,
+                data={"task_id": task.id, "result": task.result},
+            )
+        )
 
     async def _handle_deterministic(
         self, task: TaskState, start_time: float
@@ -224,13 +452,18 @@ class AgentKernel:
                 return "Please specify an application name. Example: 'open Chrome'"
 
             # Policy check
-            tool_desc = self._screen_executor.get_tool_descriptor("app.launch")
+            tool_desc = self._tool_registry.get_descriptor("app.launch")
             if tool_desc:
                 decision = self._policy_gate.check(tool_desc)
                 if decision == PolicyDecision.BLOCK:
                     return f"Blocked: launching '{app_name}' is not allowed."
                 if decision == PolicyDecision.CONFIRM:
-                    return f"Confirmation required to launch '{app_name}'. (Auto-confirmed in Phase 0)"
+                    if self._confirmation_callback:
+                        confirmed = await self._confirmation_callback("app.launch", app_name)
+                        if not confirmed:
+                            return f"Cancelled: user denied permission to launch '{app_name}'."
+                    else:
+                        logger.info(f"Auto-confirming 'app.launch' (no callback wired)")
 
             # Execute
             result = self._screen_executor.launch_app(app_name)
@@ -256,7 +489,7 @@ class AgentKernel:
                 task.result = result.message
                 task.update_status(TaskStatus.COMPLETED)
                 await self._record_audit(task, start_time, success=True)
-                self._record_memory(task)
+                self._memory.record_turn(task.raw_input, task.result, task.id, success=True)
                 return result.message
             else:
                 task.error = result.message
@@ -271,8 +504,8 @@ class AgentKernel:
         ):
             return await self._handle_screen_query(task, start_time)
 
-        # If we reach here on deterministic path, fall through to local model
-        return await self._handle_with_model(task, start_time, RouteDecision.LOCAL)
+        # If we reach here, it's not a known deterministic command
+        return None
 
     async def _handle_screen_query(
         self, task: TaskState, start_time: float
@@ -291,7 +524,7 @@ class AgentKernel:
             task.result = f"Here's what I can see on your screen:\n\n{screen_desc}"
             task.update_status(TaskStatus.COMPLETED)
             await self._record_audit(task, start_time, success=True)
-            self._record_memory(task)
+            self._memory.record_turn(task.raw_input, task.result, task.id, success=True)
             return task.result
 
         # 2. Try OCR
@@ -307,7 +540,7 @@ class AgentKernel:
                 task.result = f"Here's what I can read on your screen (via OCR):\n\n{ocr_text}"
                 task.update_status(TaskStatus.COMPLETED)
                 await self._record_audit(task, start_time, success=True)
-                self._record_memory(task)
+                self._memory.record_turn(task.raw_input, task.result, task.id, success=True)
                 return task.result
 
         # 3. Cloud vision as LAST RESORT
@@ -319,7 +552,7 @@ class AgentKernel:
                 task.result = f"Here's what I see on your screen:\n\n{description}"
                 task.update_status(TaskStatus.COMPLETED)
                 await self._record_audit(task, start_time, success=True)
-                self._record_memory(task)
+                self._memory.record_turn(task.raw_input, task.result, task.id, success=True)
                 return task.result
             except Exception as e:
                 logger.error("Cloud vision failed: %s", e)
@@ -330,14 +563,25 @@ class AgentKernel:
         await self._record_audit(task, start_time, success=False)
         return task.result
 
+    def _is_primary_available(self) -> bool:
+        if self._primary_llm is None:
+            return False
+        import time
+        return time.time() >= self._primary_cooldown_until
+
+    def _mark_primary_failed(self) -> None:
+        import time
+        self._primary_cooldown_until = time.time() + 300  # 5 minutes cooldown
+        logger.warning("Primary LLM marked offline for 5 minutes due to failure.")
+
     async def _classify_intent(self, task: TaskState) -> Intent:
         """Classify intent using the local model (or fallback to heuristics).
-
+        
         Target: < 300ms on the local fast path.
         """
-        if self._llm_provider is not None:
+        if self._is_primary_available():
             try:
-                result = await self._llm_provider.classify(task.raw_input)
+                result = await self._primary_llm.classify(task.raw_input)
                 return Intent(
                     raw_input=task.raw_input,
                     intent_category=IntentCategory(
@@ -348,9 +592,25 @@ class AgentKernel:
                     reason=str(result.get("reason", "")),
                 )
             except Exception as e:
-                logger.warning("LLM classification failed, using heuristic: %s", e)
+                logger.warning("Primary LLM classification failed, attempting fallback: %s", e)
+                self._mark_primary_failed()
+                
+        if self._fallback_llm is not None:
+            try:
+                result = await self._fallback_llm.classify(task.raw_input)
+                return Intent(
+                    raw_input=task.raw_input,
+                    intent_category=IntentCategory(
+                        result.get("intent_category", "unknown")
+                    ),
+                    confidence=float(result.get("confidence", 0.5)),
+                    escalate=bool(result.get("escalate", False)),
+                    reason=str(result.get("reason", "")),
+                )
+            except Exception as fe:
+                logger.warning("Fallback LLM classification failed, using heuristic: %s", fe)
 
-        # Heuristic fallback when no LLM provider is configured
+        # Heuristic fallback when no LLM provider is configured or all fail
         return self._heuristic_classify(task.raw_input)
 
     def _heuristic_classify(self, raw_input: str) -> Intent:
@@ -406,13 +666,33 @@ class AgentKernel:
         """Create an execution plan using the appropriate model.
 
         Deterministic tasks get a single-step plan without a model call.
-        Complex tasks get a multi-step plan from Gemini.
+        Complex tasks get a multi-step plan from Gemini (or fallback).
         """
-        if route == RouteDecision.CLOUD and self._llm_provider is not None:
-            # Use the cloud provider (or the primary LLM) for planning
+        # --- CLOUD route: try Gemini first, then local fallback ---
+        if route == RouteDecision.CLOUD:
+            if self._is_primary_available():
+                try:
+                    plan_data = await self._primary_llm.plan(task.raw_input, context)
+                    steps = [
+                        PlanStep(
+                            step=i + 1,
+                            action=s.get("action", ""),
+                            target=s.get("target", ""),
+                            value=s.get("value", ""),
+                            expect=s.get("expect", ""),
+                        )
+                        for i, s in enumerate(plan_data.get("steps", []))
+                    ]
+                    return Plan(steps=steps, source=RouteDecision.CLOUD)
+                except Exception as e:
+                    logger.error("Primary LLM planning failed: %s", e)
+                    self._mark_primary_failed()
+        
+        # --- LOCAL route OR cloud failed: use the local model's heuristic planner ---
+        if self._fallback_llm is not None:
+            logger.info("Using local/fallback LLM for planning...")
             try:
-                # Try the cloud-capable provider for planning
-                plan_data = await self._llm_provider.plan(task.raw_input, context)
+                plan_data = await self._fallback_llm.plan(task.raw_input, context)
                 steps = [
                     PlanStep(
                         step=i + 1,
@@ -423,11 +703,11 @@ class AgentKernel:
                     )
                     for i, s in enumerate(plan_data.get("steps", []))
                 ]
-                return Plan(steps=steps, source=RouteDecision.CLOUD)
-            except Exception as e:
-                logger.error("Cloud planning failed: %s", e)
+                return Plan(steps=steps, source=RouteDecision.LOCAL)
+            except Exception as fe:
+                logger.error("Fallback LLM planning failed: %s", fe)
 
-        # Fallback: simple single-step plan
+        # Absolute fallback: simple single-step respond plan
         return Plan(
             steps=[PlanStep(
                 step=1,
@@ -445,13 +725,18 @@ class AgentKernel:
             task.current_step = step.step
 
             # Policy check for each step
-            tool_desc = self._screen_executor.get_tool_descriptor(step.action)
+            tool_desc = self._tool_registry.get_descriptor(step.action)
             if tool_desc:
                 decision = self._policy_gate.check(tool_desc)
                 if decision == PolicyDecision.BLOCK:
                     return f"Blocked: action '{step.action}' is not allowed (risk tier: CRITICAL)."
                 if decision == PolicyDecision.CONFIRM:
-                    logger.info("Action '%s' requires confirmation", step.action)
+                    if self._confirmation_callback:
+                        confirmed = await self._confirmation_callback(step.action, step.target)
+                        if not confirmed:
+                            return f"Cancelled: user denied permission for '{step.action}'."
+                    else:
+                        logger.info("Action '%s' requires confirmation (auto-confirming)", step.action)
 
             # Execute step
             before_state: dict[str, Any] = {}
@@ -475,6 +760,85 @@ class AgentKernel:
 
         return "\n".join(results) if results else "Task completed."
 
+    async def _execute_plan_stream(self, task: TaskState, plan: Plan):
+        """Execute all steps in a plan, streaming results if supported."""
+        from newgen.task.task_graph import TaskGraph
+        from newgen.task.task_step import TaskStep as JevTaskStep
+        from newgen.task.task_state import TaskState as JevTaskState, TaskStatus as JevTaskStatus
+        from newgen.task.task_orchestrator import TaskOrchestrator
+        
+        graph = TaskGraph()
+        prev_step_id = None
+        for p_step in plan.steps:
+            j_step = JevTaskStep(
+                type=p_step.action,
+                inputs={"target": p_step.target, "value": p_step.value},
+                expected_result=p_step.expect,
+            )
+            j_step.metadata["original_plan_step"] = p_step
+            if prev_step_id:
+                j_step.dependencies.append(prev_step_id)
+            graph.add_step(j_step)
+            prev_step_id = j_step.step_id
+            
+        j_state = JevTaskState(raw_input=task.raw_input)
+        j_state.update_status(JevTaskStatus.CREATED)
+        
+        async def orchestrator_execute(j_step: JevTaskStep):
+            p_step = j_step.metadata["original_plan_step"]
+            task.current_step = p_step.step
+            
+            tool_desc = self._tool_registry.get_descriptor(j_step.type)
+            if tool_desc:
+                decision = self._policy_gate.check(tool_desc)
+                if decision == PolicyDecision.BLOCK:
+                    raise Exception(f"Blocked: action '{j_step.type}' is not allowed.")
+                if decision == PolicyDecision.CONFIRM:
+                    if self._confirmation_callback:
+                        target_arg = j_step.inputs.get("target", "")
+                        confirmed = await self._confirmation_callback(j_step.type, target_arg)
+                        if not confirmed:
+                            raise Exception(f"Cancelled: user denied permission for '{j_step.type}'.")
+                    else:
+                        logger.info("Auto-confirming '%s' (no confirmation callback wired)", j_step.type)
+
+            if j_step.type == "respond":
+                return self._execute_respond_stream(p_step)
+            else:
+                # Phase 14: Connect TaskGraph accurately to tool registry execution
+                # We filter out empty string arguments to allow default kwargs to apply
+                # However, for file.write, if it generated an empty string, it's better to pass it.
+                # Actually, let's just pass all keys that are present in the inputs.
+                exec_kwargs = {k: v for k, v in j_step.inputs.items() if v != "" or k in tool_desc.inputs if tool_desc}
+                if not tool_desc:
+                    exec_kwargs = j_step.inputs
+                    
+                before_state: dict[str, Any] = {}
+                
+                # Execute dynamically via ToolRegistry
+                full_result = await self._tool_registry.execute(j_step.type, **exec_kwargs)
+                
+                after_state: dict[str, Any] = {"result": full_result}
+                observation = self._verifier.verify(p_step, before_state, after_state)
+                task.observations.append(observation)
+                return full_result
+
+        def orchestrator_execute_sync(j_step: JevTaskStep):
+            p_step = j_step.metadata["original_plan_step"]
+            if j_step.type == "respond":
+                return self._execute_respond_stream(p_step)
+            else:
+                return orchestrator_execute(j_step)
+            
+        orchestrator = TaskOrchestrator(orchestrator_execute_sync, decision_fabric=self._decision_fabric)
+        
+        try:
+            async for chunk in orchestrator.tick(j_state, graph):
+                if chunk != "\nTask fully completed.":
+                    yield chunk
+        except Exception as e:
+            yield f"\nTask failed: {e}"
+
     async def _execute_step(self, step: PlanStep) -> str:
         """Execute a single plan step."""
         action = step.action
@@ -487,33 +851,47 @@ class AgentKernel:
         )
 
         try:
-            if action == "app.launch":
-                result = self._screen_executor.launch_app(step.target)
-                return result.message
+            if action == "respond":
+                # Inject working memory context into the prompt
+                prompt = step.target
+                try:
+                    bg_context = self._memory.get_context_for_prompt(step.target)
+                    if bg_context:
+                        prompt = f"{bg_context}\n\nUser: {step.target}"
+                except Exception:
+                    pass
 
-            elif action == "screen.click":
-                result = self._screen_executor.click(step.target)
-                return result.message
-
-            elif action == "screen.type":
-                result = self._screen_executor.type_text(step.value)
-                return result.message
-
-            elif action == "screen.scroll":
-                result = self._screen_executor.scroll(step.target or "down")
-                return result.message
-
-            elif action == "respond":
                 # Use LLM to generate a response
-                if self._llm_provider is not None:
-                    return await self._llm_provider.generate(step.target)
-                return f"I received your request: '{step.target}'. Cloud reasoning is needed but not yet configured."
+                if self._is_primary_available():
+                    try:
+                        return await self._primary_llm.generate(prompt)
+                    except Exception as e:
+                        logger.error("Primary LLM generation failed: %s", e)
+                        self._mark_primary_failed()
+                        
+                if self._fallback_llm is not None:
+                    logger.info("Attempting fallback LLM for generation...")
+                    try:
+                        return await self._fallback_llm.generate(prompt)
+                    except Exception as fe:
+                        logger.error("Fallback LLM generation failed: %s", fe)
+                        return f"Generation failed (primary & fallback): {e if 'e' in locals() else ''} | {fe}"
+                        
+                return f"I received your request: '{prompt}'. Cloud reasoning is needed but not yet configured."
 
             elif action == "verify":
                 return "Verification step"
 
             else:
-                return f"Unknown action: {action}"
+                # Dynamic execution via ToolRegistry
+                if step.target and step.value:
+                    return await self._tool_registry.execute(action, target=step.target, value=step.value)
+                elif step.target:
+                    return await self._tool_registry.execute(action, target=step.target)
+                elif step.value:
+                    return await self._tool_registry.execute(action, value=step.value)
+                else:
+                    return await self._tool_registry.execute(action)
 
         except Exception as e:
             logger.error("Step execution failed: %s", e)
@@ -524,6 +902,82 @@ class AgentKernel:
                 )
             )
             return f"Failed: {e}"
+
+    async def _execute_respond_stream(self, step: PlanStep):
+        """Execute a respond step by streaming from the LLM."""
+        action = step.action
+        await self._event_bus.publish(
+            Event(type=EventType.TOOL_EXECUTING, data={"action": action, "target": step.target})
+        )
+        try:
+            prompt = step.target
+            
+            # Step 4: Intent override
+            import re
+            READ_ALOUD = re.compile(r"\b(read (it |this )?(out|aloud)?|tell me everything|explain in detail)\b", re.I)
+            override_msg = ""
+            if READ_ALOUD.search(step.target):
+                override_msg = "\nUser wants full speech: put everything in <speak>."
+                
+            # Step 1: System prompt update
+            instruction = f"""INSTRUCTION: You are a voice assistant.
+- Start every reply with <speak>...</speak> containing what should be spoken aloud.
+- Short answers (facts, confirmations, chit-chat): put the full answer inside <speak>.
+- Long content (code, lists, tables, steps): <speak> = 1-2 sentence summary ending with "details are on your screen". Put the full content AFTER the tag.
+- Never put code, URLs, or markdown inside <speak>.
+- Never repeat or paraphrase the user's question inside <speak>. It must contain the answer.
+
+Examples:
+User: What's 3.5 times 2?
+Assistant: <speak>3.5 times 2 is 7.</speak>
+
+User: Write a Python function to sort a list.
+Assistant: <speak>Here's a sort function, the code is on your screen.</speak>
+```python
+def sort_list(l):
+    return sorted(l)
+```
+{override_msg}"""
+            
+            try:
+                bg_context = self._memory.get_context_for_prompt(step.target)
+                if bg_context:
+                    prompt = f"{instruction}\n\n{bg_context}\n\nUser: {step.target}"
+                    logger.info("MEMORY INJECT: Injected %d chars of context into prompt", len(bg_context))
+                else:
+                    prompt = f"{instruction}\n\nUser: {step.target}"
+                    logger.info("MEMORY INJECT: No background context available")
+            except Exception as mem_err:
+                prompt = f"{instruction}\n\nUser: {step.target}"
+                logger.warning("MEMORY INJECT failed: %s", mem_err)
+
+            if self._is_primary_available():
+                try:
+                    async for chunk in self._primary_llm.generate_stream(prompt):
+                        yield chunk
+                    return
+                except Exception as e:
+                    logger.error("Primary LLM generation stream failed: %s", e)
+                    self._mark_primary_failed()
+                    
+            if self._fallback_llm is not None:
+                logger.info("Attempting fallback LLM for generation stream...")
+                try:
+                    async for chunk in self._fallback_llm.generate_stream(prompt):
+                        yield chunk
+                    return
+                except Exception as fe:
+                    logger.error("Fallback LLM generation stream failed: %s", fe)
+                    yield f"Generation failed (primary & fallback): {e if 'e' in locals() else ''} | {fe}"
+                    return
+            yield "Generation stream failed: No available models."
+            return
+        except Exception as e:
+            logger.error("Step execution failed: %s", e)
+            await self._event_bus.publish(
+                Event(type=EventType.TOOL_FAILED, data={"action": action, "error": str(e)})
+            )
+            yield f"Failed: {e}"
 
     async def _handle_with_model(
         self, task: TaskState, start_time: float, route: RouteDecision
@@ -541,7 +995,7 @@ class AgentKernel:
         task.update_status(TaskStatus.COMPLETED)
 
         await self._record_audit(task, start_time, success=True)
-        self._record_memory(task)
+        self._memory.record_turn(task.raw_input, task.result, task.id, success=True)
         return result
 
     def _get_screen_description(self) -> str:
@@ -579,15 +1033,7 @@ class AgentKernel:
         except Exception as e:
             logger.error("Failed to record audit: %s", e)
 
-    def _record_memory(self, task: TaskState) -> None:
-        """Record task summary in working memory."""
-        summary = TaskSummary(
-            task_id=task.id,
-            raw_input=task.raw_input,
-            result_summary=task.result[:100] if task.result else "",
-            success=task.status == TaskStatus.COMPLETED,
-        )
-        self._working_memory.add_task_summary(summary)
+
 
     def _get_help_text(self) -> str:
         """Help text for the text interface."""
@@ -608,27 +1054,33 @@ class AgentKernel:
             "NewGen Status:",
             f"  Accessibility API: {'available' if self._accessibility.is_available else 'unavailable'}",
             f"  OCR (Tesseract):   {'available' if self._ocr.is_available else 'unavailable'}",
-            f"  LLM Provider:      {self._llm_provider.get_name() if self._llm_provider else 'not configured'}",
+            f"  Primary LLM:       {self._primary_llm.get_name() if self._primary_llm else 'not configured'}",
+            f"  Fallback LLM:      {self._fallback_llm.get_name() if self._fallback_llm else 'not configured'}",
             f"  Vision Provider:   {self._vision_provider.get_name() if self._vision_provider else 'not configured'}",
             f"  Online:            {'yes' if self._router.is_online else 'no (offline mode)'}",
-            f"  Tasks in memory:   {self._working_memory.task_count}",
+            f"  Tasks in memory:   {self._memory.working.task_count}",
         ]
         return "\n".join(parts)
 
     def configure_providers(
         self,
         llm_provider: Any = None,
+        fallback_llm: Any = None,
         vision_provider: Any = None,
     ) -> None:
         """Configure AI providers after initialization.
 
         Args:
-            llm_provider: LLMProvider implementation.
+            llm_provider: Primary LLMProvider implementation (e.g., Cloud).
+            fallback_llm: Fallback LLMProvider implementation (e.g., Local).
             vision_provider: VisionProvider implementation.
         """
         if llm_provider is not None:
-            self._llm_provider = llm_provider
-            logger.info("LLM provider configured: %s", llm_provider.get_name())
+            self._primary_llm = llm_provider
+            logger.info("Primary LLM provider configured: %s", llm_provider.get_name())
+        if fallback_llm is not None:
+            self._fallback_llm = fallback_llm
+            logger.info("Fallback LLM provider configured: %s", fallback_llm.get_name())
         if vision_provider is not None:
             self._vision_provider = vision_provider
             logger.info("Vision provider configured: %s", vision_provider.get_name())

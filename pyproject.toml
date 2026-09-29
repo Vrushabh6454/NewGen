@@ -17,6 +17,9 @@ dependencies = [
     # Gemini API
     "google-genai>=1.0",
 
+    # Jev Decision Intelligence
+    "typesafe-sdk>=0.7.1",
+
     # Local LLM (llama.cpp Python bindings)
     # "llama-cpp-python>=0.3", # Commented out due to Windows long path limits during pip install
 
@@ -25,6 +28,7 @@ dependencies = [
     "Pillow>=10.0",         # Image processing
     "mss>=9.0",             # Fast screen capture
     "comtypes>=1.4",        # Windows UI Automation COM interfaces
+    "playwright>=1.40.0",   # Browser automation
 
     # OCR
     "pytesseract>=0.3",     # Tesseract OCR wrapper

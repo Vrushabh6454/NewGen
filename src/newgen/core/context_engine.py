@@ -32,13 +32,13 @@ class ContextEngine:
         ctx = context.assemble(task_state)
     """
 
-    def __init__(self, working_memory: Any = None) -> None:
+    def __init__(self, memory_manager: Any = None) -> None:
         """Initialize the context engine.
 
         Args:
-            working_memory: Reference to the working memory module.
+            memory_manager: Reference to the central MemoryManager.
         """
-        self._working_memory = working_memory
+        self._memory = memory_manager
 
     def assemble(self, task: TaskState) -> dict[str, Any]:
         """Assemble context for a task before it reaches routing/planning.
@@ -80,11 +80,10 @@ class ContextEngine:
             context["plan_steps"] = len(task.plan.steps)
             context["plan_source"] = task.plan.source.value
 
-        # Add working memory context if available
-        if self._working_memory is not None:
-            memory_ctx = self._get_memory_context(task)
-            if memory_ctx:
-                context["memory"] = memory_ctx
+        # Add memory context (Working + Preferences)
+        memory_ctx = self._get_memory_context(task)
+        if memory_ctx:
+            context["memory"] = memory_ctx
 
         return context
 
@@ -124,18 +123,20 @@ class ContextEngine:
         logger.debug("Added screen context (%d chars)", len(screen_description))
 
     def _get_memory_context(self, task: TaskState) -> dict[str, Any]:
-        """Pull relevant context from working memory.
-
-        In Phase 0, this is minimal — just recent task history.
-        Phase 1 adds preference memory integration.
-        """
+        """Pull relevant context from working memory and facts."""
         context: dict[str, Any] = {}
 
         try:
-            if hasattr(self._working_memory, "get_recent_context"):
-                recent = self._working_memory.get_recent_context()
-                if recent:
-                    context["recent_tasks"] = recent
+            if self._memory is not None:
+                if hasattr(self._memory, "working"):
+                    recent = self._memory.working.get_recent_context()
+                    if recent:
+                        context["recent_tasks"] = recent
+                        
+                if hasattr(self._memory, "facts"):
+                    facts = self._memory.facts.get_all_facts()
+                    if facts:
+                        context["user_facts"] = facts
         except Exception as e:
             logger.debug("Failed to get memory context: %s", e)
 

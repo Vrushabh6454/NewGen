@@ -138,3 +138,5 @@ class WorkingMemory:
     def task_count(self) -> int:
         """Number of tasks in recent memory."""
         return len(self._recent_tasks)
+
+
