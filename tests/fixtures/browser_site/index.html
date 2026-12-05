@@ -1,0 +1,17 @@
+<!doctype html>
+<html><head><title>Test home</title></head>
+<body>
+  <h1>Test home</h1>
+  <form role="search" action="/search.html" method="get">
+    <input type="search" name="q" placeholder="Search the site">
+    <button type="submit">Search</button>
+  </form>
+  <ul>
+    <li><a href="/form.html">Sign-up form</a></li>
+    <li><a href="/wizard.html">Setup wizard</a></li>
+    <li><a href="/shop.html">Shop</a></li>
+    <li><a href="/form.html" target="_blank">Form in a new tab</a></li>
+  </ul>
+  <button id="danger" onclick="document.getElementById('msg').textContent='Deleted'">Delete account</button>
+  <p id="msg" role="alert"></p>
+</body></html>

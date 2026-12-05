@@ -81,6 +81,9 @@ class UISnapshot:
     # Sequence nodes
     show_sequence: bool = False
     steps: list[SequenceNodeState] = field(default_factory=list)
+    # Overall progress through the plan (0 = unknown)
+    step_num: int = 0
+    total_steps: int = 0
     
     # Desktop target frame
     show_target_frame: bool = False
@@ -100,6 +103,14 @@ class UISnapshot:
     # Streaming response
     show_response: bool = False
     response_text: str = ""
+
+    # Approval request (CONFIRMATION state only):
+    # {action, target, value, risk, description, reason, cwd, command, allowSession}
+    approval: dict[str, Any] | None = None
+
+    # Queue / background bookkeeping
+    queued: int = 0      # commands waiting behind the current one
+    unread: int = 0      # tasks that finished in the background and were not viewed yet
     
     def to_dict(self) -> dict[str, Any]:
         """Serialize for transmission to the JS frontend."""
@@ -115,6 +126,8 @@ class UISnapshot:
             "focusTone": self.focus_tone,
             "showSequence": self.show_sequence,
             "steps": [s.to_dict() for s in self.steps],
+            "stepNum": self.step_num,
+            "totalSteps": self.total_steps,
             "showTargetFrame": self.show_target_frame,
             "targetTitle": self.target_title,
             "targetCoord": self.target_coord,
@@ -126,6 +139,9 @@ class UISnapshot:
             "buttons": self.buttons,
             "showResponse": self.show_response,
             "responseText": self.response_text,
+            "approval": self.approval,
+            "queued": self.queued,
+            "unread": self.unread,
         }
 
 
@@ -145,10 +161,18 @@ class UIStateMachine:
         self._task_target: str = ""
         self._error_message: str = ""
         self._result_text: str = ""
+        self.queued: int = 0   # copied into every snapshot (bridge keeps it current)
+        self.unread: int = 0
         
     @property
     def current_state(self) -> UIState:
         return self._current_state
+
+    def set_queue(self, queued: int) -> None:
+        self.queued = max(0, int(queued))
+
+    def set_unread(self, unread: int) -> None:
+        self.unread = max(0, int(unread))
     
     def update_desktop_context(
         self,
@@ -196,7 +220,7 @@ class UIStateMachine:
         if cap_headline:
             cap_headline = cap_headline[0].upper() + cap_headline[1:]
         
-        snap = UISnapshot(state=new_state)
+        snap = UISnapshot(state=new_state, queued=self.queued, unread=self.unread)
         
         if new_state == UIState.IDLE:
             snap.headline = "What would you like to do?"
@@ -261,7 +285,7 @@ class UIStateMachine:
             
             snap.headline = cap_headline or "Executing..."
             snap.show_focus = True
-            snap.focus_text = step_info or f"Executing step {step_num}" if step_num else "Executing..."
+            snap.focus_text = step_info or (f"Executing step {step_num}" if step_num else "Executing...")
             snap.focus_detail = f"Step {step_num}/{total_steps}" if step_num and total_steps else ""
             snap.show_target_frame = bool(self._active_window)
             snap.target_title = self._active_window or ""
@@ -278,6 +302,7 @@ class UIStateMachine:
                 dynamic_steps.append(SequenceNodeState("pending", f"Step {step_num+1}", "Next"))
             
             snap.steps = dynamic_steps
+            snap.step_num, snap.total_steps = step_num, total_steps
             snap.buttons = [
                 {"label": "Pause", "action": "pause"},
                 {"label": "Cancel", "action": "cancel", "danger": True},
@@ -331,16 +356,30 @@ class UIStateMachine:
             return snap
             
         if new_state == UIState.CONFIRMATION:
-            action_title = kwargs.get("action_title", "Authorize this action?")
-            snap.headline = action_title
+            approval = kwargs.get("approval")
+            approval = dict(approval) if isinstance(approval, dict) else None
+            action_title = kwargs.get("action_title", "")
+            if approval is not None:
+                approval.setdefault("allowSession", False)
+                if not action_title:
+                    action_title = approval.get("description") or (
+                        f"Allow '{approval.get('action', 'this action')}'?")
+            snap.headline = action_title or "Authorize this action?"
             snap.show_focus = True
             snap.focus_text = "Confirmation required"
-            snap.focus_detail = "This action may have significant effects"
+            risk = str((approval or {}).get("risk") or "").lower()
+            snap.focus_detail = (
+                (approval or {}).get("reason")
+                or ({"critical": "This action is irreversible", "high": "This action may have significant effects"}
+                    .get(risk, "This action may have significant effects")))
             snap.focus_tone = "alert"
+            snap.approval = approval
             snap.buttons = [
-                {"label": "Cancel", "action": "deny"},
-                {"label": "Authorize", "action": "confirm", "danger": True, "primary": True},
+                {"label": "Deny", "action": "deny"},
+                {"label": "Allow once", "action": "confirm", "primary": True},
             ]
+            if approval is not None and approval.get("allowSession"):
+                snap.buttons.append({"label": "Allow for session", "action": "confirm_session"})
             return snap
             
         if new_state == UIState.ERROR:

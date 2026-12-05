@@ -1,9 +1,24 @@
+from __future__ import annotations
+
+import importlib.util
 import logging
-from typing import Any, Optional
-from playwright.async_api import async_playwright, Page, BrowserContext
+from typing import TYPE_CHECKING, Optional
+
 from newgen.core.contracts import ToolDescriptor, RiskTier
 
+if TYPE_CHECKING:
+    from playwright.async_api import BrowserContext, Page
+
 logger = logging.getLogger(__name__)
+
+PLAYWRIGHT_MISSING = (
+    "Browser tools need Playwright, which isn't installed in this Python environment. "
+    "Run NewGen from the project's .venv, or install it: pip install playwright && playwright install chromium"
+)
+
+
+def playwright_available() -> bool:
+    return importlib.util.find_spec("playwright") is not None
 
 class BrowserExecutor:
     """Executes browser actions using Playwright."""
@@ -18,25 +33,34 @@ class BrowserExecutor:
         return [
             ToolDescriptor(
                 name="browser.navigate",
-                description="Navigate to a URL.",
+                description="Navigate to a URL (target = URL).",
                 risk_tier=RiskTier.LOW,
-                inputs=["target"]
+                inputs=["target"],
+                required_inputs=["target"],
             ),
             ToolDescriptor(
                 name="browser.click",
-                description="Click an element on the current page using a CSS selector or semantic name.",
+                description="Click an element on the current page (target = visible text or CSS selector).",
                 risk_tier=RiskTier.LOW,
-                inputs=["target"]
+                inputs=["target"],
+                required_inputs=["target"],
             ),
             ToolDescriptor(
                 name="browser.type",
-                description="Type text into an input field on the current page.",
+                description="Type text into an input field (target = CSS selector, value = text).",
                 risk_tier=RiskTier.LOW,
-                inputs=["target", "value"]
+                inputs=["target", "value"],
+                required_inputs=["target", "value"],
             ),
             ToolDescriptor(
                 name="browser.extract_text",
                 description="Extract visible text from the page.",
+                risk_tier=RiskTier.LOW,
+                inputs=[]
+            ),
+            ToolDescriptor(
+                name="browser.read_page",
+                description="Read the page structure (links, buttons, inputs) to find what to click.",
                 risk_tier=RiskTier.LOW,
                 inputs=[]
             ),
@@ -50,6 +74,11 @@ class BrowserExecutor:
         
     async def _ensure_browser(self) -> None:
         if not self.playwright:
+            # Imported here so NewGen still starts when Playwright isn't installed.
+            try:
+                from playwright.async_api import async_playwright
+            except ImportError as e:
+                raise RuntimeError(PLAYWRIGHT_MISSING) from e
             self.playwright = await async_playwright().start()
         if not self.browser:
             # User requested HEADED mode
@@ -102,6 +131,17 @@ class BrowserExecutor:
         except Exception as e:
             return f"Failed to extract text: {str(e)}"
             
+    async def read_page(self) -> str:
+        """Return a compact semantic outline of the current page (DOM perception)."""
+        await self._ensure_browser()
+        from newgen.perception.dom import DOMPerception
+
+        assert self.page is not None
+        tree = await DOMPerception().extract_tree(self.page)
+        if len(tree) > 15_000:
+            tree = tree[:15_000] + "\n... (page outline truncated)"
+        return tree
+
     async def close(self) -> str:
         """Close browser."""
         if self.browser:

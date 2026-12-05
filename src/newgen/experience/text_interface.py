@@ -1,94 +1,67 @@
-"""Text experience interface — terminal CLI for Phase 0.
-
-Phase 0 is TEXT-ONLY. Voice interface (STT/TTS) ships in Phase 1.
-This is the user's primary interaction surface for Phase 0.
-"""
+"""Text experience interface — terminal CLI (`newgen --cli`)."""
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import re
 
 from newgen.core.kernel import AgentKernel
 
 logger = logging.getLogger(__name__)
 
+_SPEAK_TAGS = re.compile(r"</?speak>")
+
+
+def clean_output(text: str) -> str:
+    """Strip voice markup and control markers for terminal display."""
+    text = _SPEAK_TAGS.sub("", text)
+    text = text.replace("[QUESTION]", "").strip()
+    return text
+
 
 class TextInterface:
-    """Terminal-based text interface for NewGen.
-
-    Clean input → kernel → text output loop.
-    Foundation for voice/desktop UI in later phases.
-
-    Usage:
-        interface = TextInterface()
-        await interface.run()
-    """
+    """Terminal-based text interface for NewGen."""
 
     def __init__(self, kernel: AgentKernel | None = None) -> None:
-        self._kernel = kernel or self._create_default_kernel()
+        if kernel is None:
+            from newgen.main import create_default_kernel
 
-    def _create_default_kernel(self) -> AgentKernel:
-        """Create a kernel with default configuration.
+            kernel = create_default_kernel()
+        self._kernel = kernel
+        # Risky actions need an explicit "yes" typed in the terminal.
+        self._kernel.set_confirmation_callback(self._confirm)
 
-        Providers are configured from settings. If no API key or model
-        is set, the kernel works with heuristic classification and
-        deterministic actions only.
-        """
-        from newgen.config.settings import Settings
-
-        settings = Settings.load()
-        kernel = AgentKernel()
-        kernel.initialize()
-
-        # Configure providers if credentials are available
-        if settings.gemini_api_key:
-            try:
-                from newgen.providers.gemini.llm import GeminiLLMProvider
-                from newgen.providers.gemini.vision import GeminiVisionProvider
-
-                llm = GeminiLLMProvider(
-                    api_key=settings.gemini_api_key,
-                    model=settings.gemini_model,
-                )
-                vision = GeminiVisionProvider(
-                    api_key=settings.gemini_api_key,
-                    model=settings.gemini_model,
-                )
-                kernel.configure_providers(llm_provider=llm, vision_provider=vision)
-            except Exception as e:
-                logger.warning("Failed to configure Gemini providers: %s", e)
-
-        if settings.local_model_path:
-            try:
-                from newgen.providers.local.llm import LocalLLMProvider
-
-                local_llm = LocalLLMProvider(
-                    model_path=settings.local_model_path,
-                    n_gpu_layers=settings.local_gpu_layers,
-                )
-                # Local model is the fallback, not the primary
-                if not settings.gemini_api_key:
-                    kernel.configure_providers(llm_provider=local_llm)
-            except Exception as e:
-                logger.warning("Failed to configure local LLM: %s", e)
-
-        return kernel
+    async def _confirm(self, action: str, target: str) -> bool:
+        prompt = f"\n[!] NewGen wants to run '{action}' on: {target}\n    Allow? [y/N]: "
+        try:
+            answer = await asyncio.to_thread(input, prompt)
+        except EOFError:
+            return False
+        return answer.strip().lower() in ("y", "yes")
 
     async def run(self) -> None:
         """Run the text interface loop."""
-        while True:
-            try:
-                user_input = input("You: ").strip()
-            except EOFError:
-                break
+        # Model warm-up, reminders and MCP servers, as in the desktop app.
+        if hasattr(self._kernel, "start_services"):
+            await self._kernel.start_services()
+        try:
+            while True:
+                label = "You (answer)" if self._kernel.has_pending_question else "You"
+                try:
+                    user_input = (await asyncio.to_thread(input, f"{label}: ")).strip()
+                except EOFError:
+                    break
 
-            if not user_input:
-                continue
+                if not user_input:
+                    continue
 
-            response = await self._kernel.process(user_input)
+                response = await self._kernel.process(user_input)
+                if response == "__EXIT__":
+                    print("Goodbye!")
+                    break
 
-            if response == "__EXIT__":
-                print("Goodbye!")
-                break
-
-            print(f"\nNewGen: {response}\n")
+                print(f"\nNewGen: {clean_output(response)}\n")
+        finally:
+            if hasattr(self._kernel, "stop_services"):
+                await self._kernel.stop_services()

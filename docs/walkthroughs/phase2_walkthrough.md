@@ -9,7 +9,7 @@ We have officially transitioned the core architecture of NewGen (Agent OS) into 
 
 ### 2. File & Terminal Actions
 - **File System Control (`file_actions.py`):** The agent can read, write, delete files, and list directories. Operations outside the `~/.newgen/sandbox` directory will automatically trigger the Policy Gate for explicit user confirmation.
-- **Terminal Execution (`terminal_actions.py`):** Added the ability to execute shell commands with a 30-second timeout. Because of the danger associated with shell access, this tool is marked as **CRITICAL** risk and will always ask for confirmation before executing.
+- **Terminal Execution (`terminal_actions.py`):** Added the ability to execute shell commands with a 30-second timeout. Because of the danger associated with shell access, this tool is marked as **HIGH** risk and always asks for confirmation before executing (it is refused if no confirmation prompt is available).
 
 ### 3. Browser & DOM Perception
 - **Web Navigation (`browser_actions.py`):** Integrated `playwright` (in **headed** mode, so you can watch) to navigate, click, and type text on web pages.

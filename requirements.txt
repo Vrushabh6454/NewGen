@@ -1,19 +1,47 @@
-# NewGen — Phase 0 Dependencies
-# Install with: pip install -e ".[dev]"
-# Or install from requirements: pip install -r requirements.txt
+# NewGen dependencies — mirrors pyproject.toml.
+# Preferred: pip install -e ".[dev]"            (core + dev tools)
+#            pip install -e ".[dev,local]"      (+ llama.cpp local LLM fallback)
+#            pip install -e ".[voice-local]"    (+ Whisper local STT)
+# Or:        pip install -r requirements.txt
 
+# Core
 pydantic>=2.0
+python-dotenv>=1.0
+numpy>=1.26
 google-genai>=1.0
-llama-cpp-python>=0.3
+anthropic>=2.0
+keyring>=25
+typesafe-sdk>=0.7.1
+
+# Desktop experience
+PyQt6>=6.7
+qasync>=0.27
+keyboard>=0.13
+
+# Voice I/O
+pyaudio>=0.2.14
+piper-tts>=1.3
+
+# Perception / OCR / storage
 pyautogui>=0.9
 Pillow>=10.0
 mss>=9.0
 comtypes>=1.4
+playwright>=1.40.0
 pytesseract>=0.3
 aiosqlite>=0.20
 imagehash>=4.3
-python-dotenv>=1.0.0
-PyQt6-WebEngine>=6.7
+
+# Agent loop (Phase 4): page reading + semantic memory. Local model: scripts/install_llama_server.py
+httpx>=0.27
+trafilatura>=2.3
+model2vec>=0.6
+# Local speech-to-text (Parakeet on the CPU). Model: python scripts/install_parakeet.py
+sherpa-onnx>=1.12,<2
+
+# Optional extras (uncomment as needed)
+# llama-cpp-python>=0.3     # [local] — Windows builds may need long-path support
+# openai-whisper            # [voice-local]
 
 # Dev dependencies
 pytest>=8.0

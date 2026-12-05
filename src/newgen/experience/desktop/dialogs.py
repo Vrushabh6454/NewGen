@@ -16,7 +16,7 @@ class PolicyDialogs:
         box = QMessageBox()
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle("Agent Policy Confirmation")
-        box.setText(f"The agent wants to perform a restricted action.")
+        box.setText("The agent wants to perform a restricted action.")
         box.setInformativeText(f"Action: {action}\nTarget: {target}\n\nDo you want to allow this?")
         box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
         box.setDefaultButton(QMessageBox.StandardButton.No)

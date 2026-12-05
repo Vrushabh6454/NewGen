@@ -10,7 +10,7 @@ logger = logging.getLogger(__name__)
 class ConversationStore:
     """Persistent conversation history using SQLite."""
     
-    def __init__(self, db_path: str = None) -> None:
+    def __init__(self, db_path: str | None = None) -> None:
         if db_path is None:
             home = os.path.expanduser("~")
             os.makedirs(os.path.join(home, ".newgen"), exist_ok=True)

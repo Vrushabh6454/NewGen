@@ -16,9 +16,11 @@ Never called:
 
 from __future__ import annotations
 
+import json
 import logging
 from typing import Any
 
+from newgen.governance.cost_budget import BudgetExceededError, CostGovernor, estimate_cost
 from newgen.providers.interfaces import VisionProvider
 
 logger = logging.getLogger(__name__)
@@ -35,16 +37,21 @@ class GeminiVisionProvider(VisionProvider):
     def __init__(
         self,
         api_key: str = "",
-        model: str = "gemini-2.5-flash",
+        model: str = "gemini-3.8-flash",
+        cost_governor: CostGovernor | None = None,
     ) -> None:
         """Initialize Gemini Vision provider.
 
         Args:
             api_key: Gemini API key.
             model: Model name — configurable.
+            cost_governor: Optional budget gate (call_type "vision"). When the
+                budget is spent, calls raise ``BudgetExceededError``; usage is
+                recorded after each successful call.
         """
         self._api_key = api_key
         self._model_name = model
+        self._cost_governor = cost_governor
         self._client: Any = None
         self._available = False
 
@@ -63,16 +70,43 @@ class GeminiVisionProvider(VisionProvider):
             logger.warning("Failed to initialize Gemini Vision: %s", e)
             self._available = False
 
+    def _check_budget(self) -> None:
+        """Raise BudgetExceededError if the governor refuses a vision call."""
+        if self._cost_governor is not None and not self._cost_governor.can_make_call("vision"):
+            raise BudgetExceededError("daily/monthly Gemini vision budget reached")
+
+    def _record_usage(self, response: Any) -> None:
+        """Record a vision call (and its tokens) with the governor."""
+        if self._cost_governor is None:
+            return
+        usage = getattr(response, "usage_metadata", None)
+        input_tokens = _int_attr(usage, "prompt_token_count")
+        output_tokens = _int_attr(usage, "candidates_token_count") + _int_attr(
+            usage, "thoughts_token_count"
+        )
+        try:
+            self._cost_governor.record_usage(
+                tokens=input_tokens + output_tokens,
+                cost_usd=estimate_cost(self._model_name, input_tokens, output_tokens),
+                call_type="vision",
+            )
+        except Exception as e:  # never let accounting break a successful call
+            logger.warning("Failed to record Gemini vision usage: %s", e)
+
     async def describe_screen(
         self, image_data: bytes, question: str | None = None
     ) -> str:
         """Describe what's visible on screen using Gemini Vision.
 
         This is an EXPENSIVE call — only used as last resort.
+
+        Raises:
+            BudgetExceededError: if the cost governor refuses the call.
         """
         if not self._available or self._client is None:
             return "Vision provider not available."
 
+        self._check_budget()
         try:
             from google.genai import types  # type: ignore[import-untyped]
 
@@ -81,11 +115,12 @@ class GeminiVisionProvider(VisionProvider):
 
             image_part = types.Part.from_bytes(data=image_data, mime_type="image/png")
 
-            response = self._client.models.generate_content(
+            response = await self._client.aio.models.generate_content(
                 model=self._model_name,
                 contents=[prompt, image_part],
             )
-            return response.text.strip()
+            self._record_usage(response)
+            return (response.text or "").strip()
         except Exception as e:
             logger.error("Gemini Vision describe_screen failed: %s", e)
             return f"Vision analysis failed: {e}"
@@ -97,10 +132,14 @@ class GeminiVisionProvider(VisionProvider):
 
         Returns approximate coordinates — used as last resort when
         accessibility tree and OCR both fail.
+
+        Raises:
+            BudgetExceededError: if the cost governor refuses the call.
         """
         if not self._available or self._client is None:
             return None
 
+        self._check_budget()
         try:
             from google.genai import types  # type: ignore[import-untyped]
 
@@ -113,14 +152,13 @@ class GeminiVisionProvider(VisionProvider):
 
             image_part = types.Part.from_bytes(data=image_data, mime_type="image/png")
 
-            response = self._client.models.generate_content(
+            response = await self._client.aio.models.generate_content(
                 model=self._model_name,
                 contents=[prompt, image_part],
             )
+            self._record_usage(response)
 
-            import json
-
-            result_text = response.text.strip()
+            result_text = (response.text or "").strip()
             if "null" in result_text.lower():
                 return None
 
@@ -147,3 +185,11 @@ class GeminiVisionProvider(VisionProvider):
     def is_available(self) -> bool:
         """Check availability."""
         return self._available
+
+
+def _int_attr(obj: Any, name: str) -> int:
+    """Read an int attribute from usage metadata; None/missing/non-int → 0."""
+    if obj is None:
+        return 0
+    value = getattr(obj, name, None)
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0

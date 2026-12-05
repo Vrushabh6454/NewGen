@@ -39,6 +39,16 @@ class EventType(str, Enum):
     TASK_INTERRUPTED = "task.interrupted"
     TASK_PAUSED = "task.paused"
     TASK_RESUMED = "task.resumed"
+    TASK_WAITING_FOR_INPUT = "task.waiting_for_input"
+    TASK_REPLANNING = "task.replanning"
+
+    # Decision events
+    DECISION_COMPLETED = "decision.completed"
+
+    # Step / recovery events
+    STEP_COMPLETED = "step.completed"
+    STEP_FAILED = "step.failed"
+    RECOVERY_STARTED = "recovery.started"
 
     # Tool events
     TOOL_EXECUTING = "tool.executing"
@@ -54,6 +64,19 @@ class EventType(str, Enum):
     # Perception events
     SCREEN_CHANGED = "perception.screen_changed"
     VISION_REQUESTED = "perception.vision_requested"
+    # data: {x, y, w, h, label, source: accessibility|ocr|vision, action: click|type|hover}
+    TARGET_HIGHLIGHT = "perception.target_highlight"
+
+    # Routines / undo
+    ROUTINE_SAVED = "routine.saved"
+    ROUTINE_STARTED = "routine.started"
+    UNDO_PERFORMED = "undo.performed"
+
+    # Queue
+    TASK_QUEUED = "task.queued"
+
+    # Reminders — data: {id, text, due (ISO), late (bool)}
+    REMINDER_DUE = "reminder.due"
 
 
 @dataclass

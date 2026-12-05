@@ -1,0 +1,16 @@
+<!doctype html>
+<html><head><title>Your account</title></head>
+<body>
+  <h1>Your account</h1>
+  <p id="who"></p>
+  <a id="signin" href="/index.html">Sign in</a>
+  <script>
+    const m = document.cookie.match(/(?:^|; )user=([^;]+)/);
+    if (m) {
+      document.getElementById('who').textContent = 'Signed in as ' + decodeURIComponent(m[1]);
+      document.getElementById('signin').remove();
+    } else {
+      document.getElementById('who').textContent = 'You are not signed in.';
+    }
+  </script>
+</body></html>

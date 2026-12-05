@@ -10,7 +10,9 @@ Expands to full fabric (sandboxing, secrets vault, formal risk scoring) in Phase
 from __future__ import annotations
 
 import logging
+import os
 from enum import Enum
+from pathlib import Path
 
 from newgen.core.contracts import RiskTier, ToolDescriptor
 from newgen.security.risk_tiers import (
@@ -21,6 +23,11 @@ from newgen.security.risk_tiers import (
 )
 
 logger = logging.getLogger(__name__)
+
+DEFAULT_SANDBOX_DIR = Path.home() / ".newgen" / "sandbox"
+
+# Tools that change files: free inside the sandbox, confirmation outside it.
+SANDBOXED_WRITE_TOOLS = {"file.write"}
 
 
 class PolicyDecision(str, Enum):
@@ -51,20 +58,51 @@ class PolicyGate:
             reject(tool)
     """
 
-    def __init__(self) -> None:
+    def __init__(self, sandbox_dir: Path | None = None) -> None:
         self._tool_risks: dict[str, RiskTier] = dict(DEFAULT_TOOL_RISKS)
-        self._confirmation_callback: ConfirmationCallback | None = None
+        self._sandbox_dir = (sandbox_dir or DEFAULT_SANDBOX_DIR).expanduser()
 
-    def check(self, tool: ToolDescriptor) -> PolicyDecision:
+    @property
+    def sandbox_dir(self) -> Path:
+        return self._sandbox_dir
+
+    def is_in_sandbox(self, target: str) -> bool:
+        """True if `target` resolves to a path inside the sandbox folder.
+
+        Relative paths count as inside: the file tools resolve them there.
+        """
+        if not target:
+            return False
+        try:
+            path = Path(os.path.expanduser(target))
+            if not path.is_absolute():
+                return True
+            path.resolve().relative_to(self._sandbox_dir.resolve())
+            return True
+        except (ValueError, OSError):
+            return False
+
+    def check(self, tool: ToolDescriptor, target: str | None = None) -> PolicyDecision:
         """Check whether a tool action is allowed.
 
         Args:
             tool: The tool descriptor to evaluate.
+            target: The action's target (e.g. a file path), for path-aware rules.
 
         Returns:
             PolicyDecision indicating whether to allow, confirm, or block.
         """
         risk_tier = tool.risk_tier
+
+        # Writing outside the sandbox is a step up in risk: ask first.
+        if (
+            tool.name in SANDBOXED_WRITE_TOOLS
+            and target is not None
+            and is_auto_execute(risk_tier)
+            and not self.is_in_sandbox(target)
+        ):
+            logger.info("CONFIRM: '%s' targets %s, outside the sandbox", tool.name, target)
+            return PolicyDecision.CONFIRM
 
         if is_blocked(risk_tier):
             logger.warning(
@@ -129,7 +167,3 @@ class PolicyGate:
         Returns None if the tool is not registered.
         """
         return self._tool_risks.get(tool_name)
-
-
-# Type alias for confirmation callbacks
-ConfirmationCallback = type(None)  # Placeholder — replaced with proper callback in Phase 0 UX

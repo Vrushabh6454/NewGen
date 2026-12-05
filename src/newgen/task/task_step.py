@@ -37,7 +37,8 @@ class TaskStep(BaseModel):
     expected_result: str = Field(default="", description="Condition to verify")
     execution_result: str = Field(default="", description="Actual result from executor")
     verification_result: str = Field(default="", description="Result of verification")
-    
+    error: str = Field(default="", description="Last failure message, if any")
+
     retry_count: int = Field(default=0)
     recovery_count: int = Field(default=0)
     

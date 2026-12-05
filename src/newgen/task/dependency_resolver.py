@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 from newgen.task.task_graph import TaskGraph
-from newgen.task.task_step import TaskStep, StepStatus
+from newgen.task.task_step import StepStatus, TaskStep
+
+# A step reset for retry is READY; a fresh step is PENDING. Both can run.
+RUNNABLE = (StepStatus.PENDING, StepStatus.READY)
+DONE = (StepStatus.COMPLETED, StepStatus.SKIPPED)
 
 
 class DependencyResolver:
@@ -11,20 +15,14 @@ class DependencyResolver:
 
     @staticmethod
     def get_ready_steps(graph: TaskGraph) -> list[TaskStep]:
-        """Return all steps that are pending and have their dependencies met."""
+        """Return runnable steps whose dependencies are all done, in plan order."""
         ready = []
         for step in graph.steps.values():
-            if step.status != StepStatus.PENDING:
+            if step.status not in RUNNABLE:
                 continue
-
-            dependencies_met = True
-            for dep_id in step.dependencies:
-                dep_step = graph.get_step(dep_id)
-                if not dep_step or dep_step.status != StepStatus.COMPLETED:
-                    dependencies_met = False
-                    break
-            
-            if dependencies_met:
+            if all(
+                (dep := graph.get_step(dep_id)) is not None and dep.status in DONE
+                for dep_id in step.dependencies
+            ):
                 ready.append(step)
-                
         return ready

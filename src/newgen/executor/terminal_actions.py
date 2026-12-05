@@ -1,45 +1,73 @@
-import subprocess
+"""Shell command tool. HIGH risk: always needs the user's confirmation."""
+
+from __future__ import annotations
+
 import logging
-import time
-from typing import Any
-from newgen.core.contracts import ToolDescriptor, RiskTier
+import subprocess
+from dataclasses import dataclass
+
+from newgen.core.contracts import RiskTier, ToolDescriptor
 
 logger = logging.getLogger(__name__)
 
+MAX_OUTPUT_CHARS = 20_000
+
+
+@dataclass
+class CommandResult:
+    output: str
+    exit_code: int | None  # None if it never finished (timeout / launch error)
+
+    @property
+    def ok(self) -> bool:
+        return self.exit_code == 0
+
+
 class TerminalExecutor:
     """Provides shell command execution."""
-    
+
+    def __init__(self, timeout_seconds: float = 30.0) -> None:
+        self._timeout = timeout_seconds
+
     def get_tool_descriptors(self) -> list[ToolDescriptor]:
         return [
             ToolDescriptor(
                 name="terminal.run",
-                description="Run a shell command.",
+                description="Run a shell command (target = the command).",
                 risk_tier=RiskTier.HIGH,  # Requires confirmation, not hard-blocked
                 inputs=["target"],
-                requires_confirmation=True
+                required_inputs=["target"],
+                requires_confirmation=True,
             )
         ]
-        
-    def run_command(self, target: str) -> str:
-        """Run a shell command with a timeout."""
+
+    def run(self, target: str) -> CommandResult:
+        """Run a shell command with a timeout and report its exit code."""
         try:
             logger.info("Executing shell command: %s", target)
-            # Use a timeout to prevent hanging commands
             result = subprocess.run(
                 target,
                 shell=True,
                 capture_output=True,
                 text=True,
-                timeout=30.0
+                timeout=self._timeout,
             )
-            
-            output = result.stdout
+            output = result.stdout or ""
             if result.stderr:
                 output += f"\nSTDERR:\n{result.stderr}"
-                
-            return output if output.strip() else f"Command '{target}' executed successfully with no output."
-            
+            if len(output) > MAX_OUTPUT_CHARS:
+                output = output[:MAX_OUTPUT_CHARS] + "\n... (output truncated)"
+            if not output.strip():
+                output = f"Command '{target}' finished with no output."
+            return CommandResult(output=output, exit_code=result.returncode)
         except subprocess.TimeoutExpired:
-            return f"Error: Command '{target}' timed out after 30 seconds."
+            return CommandResult(f"Error: Command '{target}' timed out after {self._timeout:.0f} seconds.", None)
         except Exception as e:
-            return f"Error executing command: {str(e)}"
+            return CommandResult(f"Error executing command: {e}", None)
+
+    def run_command(self, target: str) -> str:
+        """Run a shell command and return its output (kept for compatibility)."""
+        result = self.run(target)
+        if result.exit_code not in (0, None):
+            return f"{result.output}\n(exit code {result.exit_code})"
+        return result.output

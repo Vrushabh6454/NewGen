@@ -17,6 +17,29 @@ from dataclasses import dataclass, field
 
 logger = logging.getLogger(__name__)
 
+# UI Automation control type IDs -> readable role names
+CONTROL_TYPES: dict[int, str] = {
+    50000: "Button", 50001: "Calendar", 50002: "CheckBox", 50003: "ComboBox",
+    50004: "Edit", 50005: "Hyperlink", 50006: "Image", 50007: "ListItem",
+    50008: "List", 50009: "Menu", 50010: "MenuBar", 50011: "MenuItem",
+    50012: "ProgressBar", 50013: "RadioButton", 50014: "ScrollBar", 50015: "Slider",
+    50016: "Spinner", 50017: "StatusBar", 50018: "Tab", 50019: "TabItem",
+    50020: "Text", 50021: "ToolBar", 50022: "ToolTip", 50023: "Tree",
+    50024: "TreeItem", 50025: "Custom", 50026: "Group", 50027: "Thumb",
+    50028: "DataGrid", 50029: "DataItem", 50030: "Document", 50031: "SplitButton",
+    50032: "Window", 50033: "Pane", 50034: "Header", 50035: "HeaderItem",
+    50036: "Table", 50037: "TitleBar", 50038: "Separator", 50039: "SemanticZoom",
+    50040: "AppBar",
+}
+
+
+def control_type_name(value: object) -> str:
+    """Map a UIA control type ID to a role name (falls back to the raw value)."""
+    try:
+        return CONTROL_TYPES.get(int(str(value)), str(value))
+    except (TypeError, ValueError):
+        return str(value or "")
+
 
 @dataclass
 class UIElement:
@@ -65,7 +88,13 @@ class AccessibilityPerception:
     def _initialize_uia(self) -> None:
         """Initialize Windows UI Automation COM interface."""
         try:
+            import comtypes  # type: ignore[import-untyped]
             import comtypes.client  # type: ignore[import-untyped]
+
+            try:
+                comtypes.CoInitialize()  # this thread may not be set up if comtypes was first imported elsewhere
+            except OSError:
+                pass  # already initialised (in either mode): fine
 
             # Load the type library to get IUIAutomation interface
             UIAutomationClient = comtypes.client.GetModule("UIAutomationCore.dll")
@@ -227,7 +256,7 @@ class AccessibilityPerception:
         """Convert a UIA element to our UIElement dataclass."""
         try:
             name = str(getattr(element, "CurrentName", "") or "")
-            role = str(getattr(element, "CurrentControlType", "") or "")
+            role = control_type_name(getattr(element, "CurrentControlType", "") or "")
             value = ""
             automation_id = str(getattr(element, "CurrentAutomationId", "") or "")
             class_name = str(getattr(element, "CurrentClassName", "") or "")

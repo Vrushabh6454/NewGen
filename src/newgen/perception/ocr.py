@@ -53,6 +53,17 @@ class OCRPerception:
         try:
             import pytesseract  # type: ignore[import-untyped]
 
+            # The Windows installer doesn't add Tesseract to PATH: look in the usual places too.
+            import os
+            import shutil
+
+            if not shutil.which("tesseract"):
+                for candidate in (r"C:\Program Files\Tesseract-OCR\tesseract.exe",
+                                  r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe",
+                                  os.path.expandvars(r"%LOCALAPPDATA%\Programs\Tesseract-OCR\tesseract.exe")):
+                    if os.path.exists(candidate):
+                        pytesseract.pytesseract.tesseract_cmd = candidate
+                        break
             # Quick check — get Tesseract version
             pytesseract.get_tesseract_version()
             self._available = True

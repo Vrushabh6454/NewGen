@@ -1,0 +1,2 @@
+# The root .gitignore ignores *.spec (PyInstaller auto-generated specs); this one is hand-written.
+!newgen.spec

@@ -1,0 +1,14 @@
+<!doctype html>
+<html><head><title>Wizard</title></head>
+<body>
+  <h1 id="step">Step 1 of 3</h1>
+  <div id="body"><button onclick="go(2)">Next</button></div>
+  <script>
+    function go(n) {
+      document.getElementById('step').textContent = 'Step ' + n + ' of 3';
+      const b = document.getElementById('body');
+      if (n === 2) b.innerHTML = '<label>Nickname <input id="nick"></label><button onclick="go(3)">Continue</button><button>Help</button><a href="#faq">FAQ</a>';
+      if (n === 3) b.innerHTML = '<p>All set</p><button onclick="document.title=\'Done\'">Finish</button>';
+    }
+  </script>
+</body></html>

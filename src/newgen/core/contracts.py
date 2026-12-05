@@ -140,6 +140,10 @@ class ToolDescriptor(BaseModel):
         description="Whether this tool requires explicit user confirmation",
     )
     inputs: list[str] = Field(default_factory=list, description="Expected input parameter names")
+    required_inputs: list[str] = Field(
+        default_factory=list,
+        description="Inputs that must be present before running; 'a|b' means either a or b",
+    )
     expected_postcondition: str = Field(
         default="",
         description="Machine-checkable postcondition (e.g., 'app.is_running(target) == True')",
@@ -148,6 +152,11 @@ class ToolDescriptor(BaseModel):
     undo_action: str = Field(
         default="",
         description="Tool call to reverse this action (required if reversible=True)",
+    )
+    parameters: dict[str, Any] | None = Field(
+        default=None,
+        description="JSON schema of the arguments, for tools whose handler takes a JSON object "
+                    "in `value` (e.g. MCP tools). Built-in tools use core/tool_schemas.py instead.",
     )
 
 
@@ -198,6 +207,10 @@ class Observation(BaseModel):
         description="Relevant state snapshot after execution",
     )
     success: bool = Field(description="Whether the postcondition was met")
+    uncertain: bool = Field(
+        default=False,
+        description="True when the postcondition couldn't be checked (success is then a guess)",
+    )
     error: str = Field(default="", description="Error message if verification failed")
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
@@ -228,6 +241,63 @@ class VisionQuery(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Tool results and confirmations (UI-facing)
+# ---------------------------------------------------------------------------
+
+
+class ResultKind(str, Enum):
+    """How the UI should render a tool's result."""
+
+    TEXT = "text"
+    FILE = "file"          # data: path, size, created(bool), undoable(bool)
+    COMMAND = "command"    # data: command, exit_code, cwd
+    WEB = "web"            # data: url, title
+    CODE = "code"          # data: language
+    SEARCH = "search"      # data: hits: [{path, name, modified, size}]
+    ROUTINE = "routine"    # data: name, steps(int)
+    APP = "app"            # data: app
+
+
+class ToolResult(BaseModel):
+    """Structured result a tool handler may return instead of a plain string.
+
+    `text` is what the LLM and the audit log see; `kind` + `data` let the UI
+    draw a proper card (file / command / web / code / search).
+    """
+
+    text: str = Field(default="")
+    kind: ResultKind = Field(default=ResultKind.TEXT)
+    title: str = Field(default="")
+    data: dict[str, Any] = Field(default_factory=dict)
+
+    def __str__(self) -> str:
+        return self.text
+
+
+class ConfirmationRequest(BaseModel):
+    """Everything the UI needs to show a meaningful approval card."""
+
+    action: str
+    target: str = ""
+    value: str = ""
+    risk_tier: RiskTier = Field(default=RiskTier.HIGH)
+    description: str = Field(default="", description="Human-readable tool description")
+    reason: str = Field(default="", description="Why this needs approval, e.g. 'outside the sandbox'")
+    cwd: str = Field(default="")
+    details: dict[str, Any] = Field(default_factory=dict)
+    allow_session: bool = Field(default=True, description="Offer 'Allow for this session'")
+
+    @property
+    def summary(self) -> str:
+        return self.target or self.value
+
+
+class ConfirmationResult(BaseModel):
+    allowed: bool
+    remember_session: bool = Field(default=False, description="Auto-approve this tool until restart")
+
+
+# ---------------------------------------------------------------------------
 # Task State
 # ---------------------------------------------------------------------------
 
@@ -242,6 +312,7 @@ class TaskState(BaseModel):
     plan: Plan | None = Field(default=None)
     observations: list[Observation] = Field(default_factory=list)
     current_step: int = Field(default=0, description="Current step being executed")
+    context_text: str = Field(default="", description="Text the user selected/copied for this request")
     result: str = Field(default="", description="Final result/response to user")
     error: str = Field(default="", description="Error message if task failed")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

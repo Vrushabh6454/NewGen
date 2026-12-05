@@ -1,5 +1,5 @@
 import logging
-from typing import Any
+import re
 
 from newgen.memory.working import WorkingMemory
 from newgen.memory.conversation_store import ConversationStore
@@ -8,13 +8,33 @@ from newgen.memory.fact_extractor import FactExtractor
 
 logger = logging.getLogger(__name__)
 
+_SPEAK = re.compile(r"</?speak>")
+
+
+def _brief(text: str, limit: int) -> str:
+    """Shorten text to about `limit` chars, keeping its beginning and its end."""
+    text = re.sub(r"\s+", " ", _SPEAK.sub("", text or "")).strip()
+    if len(text) <= limit:
+        return text
+    head = int(limit * 0.4)
+    tail = limit - head - 3
+    return f"{text[:head].rstrip()} … {text[-tail:].lstrip()}"
+
 class MemoryManager:
     """Coordinates all memory layers: Working (RAM), Conversation (SQLite), Facts (SQLite)."""
     
-    def __init__(self):
+    def __init__(self, db_dir: str | None = None) -> None:
+        """
+        Args:
+            db_dir: folder for conversations.db and facts.db (default ~/.newgen).
+        """
+        import os
+
+        conv_path = os.path.join(db_dir, "conversations.db") if db_dir else None
+        facts_path = os.path.join(db_dir, "facts.db") if db_dir else None
         self.working = WorkingMemory(max_recent=20)
-        self.conversations = ConversationStore()
-        self.facts = FactMemory()
+        self.conversations = ConversationStore(db_path=conv_path)
+        self.facts = FactMemory(db_path=facts_path)
         self.extractor = FactExtractor()
         
         # Start a new persistent session
@@ -29,7 +49,9 @@ class MemoryManager:
         summary = TaskSummary(
             task_id=task_id,
             raw_input=user_input,
-            result_summary=agent_response[:100] if agent_response else "",
+            # Keep the start and the end: a reply often ends with a question the next
+            # message answers ("Would you like me to look it up?" → "yup").
+            result_summary=_brief(agent_response or "", 600),
             success=success
         )
         self.working.add_task_summary(summary)
@@ -56,15 +78,14 @@ class MemoryManager:
         # 2. Current session context (last 5 turns)
         recent = self.working.get_recent_context(limit=5)
         if recent:
-            parts.append("\nRecent Conversation:")
-            for turn in recent:
+            parts.append("\nRecent Conversation (oldest first; the last Agent line is what the user is replying to):")
+            chronological = list(reversed(recent))  # working memory returns newest first
+            for i, turn in enumerate(chronological):
                 parts.append(f"User: {turn['input']}")
-                
-                # Truncate agent response slightly if it's very long, to avoid repetition loop
-                result = turn['result']
-                if len(result) > 150:
-                    result = result[:147] + "..."
-                parts.append(f"Agent: {result}\n")
+                # Older replies stay short to avoid repetition loops; the latest keeps more,
+                # including its ending, so short answers like "yes" have their context.
+                limit = 400 if i == len(chronological) - 1 else 160
+                parts.append(f"Agent: {_brief(turn['result'], limit)}\n")
         
         # 3. If no recent turns in THIS session, try to get last session summary
         if not recent:

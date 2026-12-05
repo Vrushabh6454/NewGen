@@ -17,11 +17,38 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+from pathlib import Path
 from typing import Any
 
 from newgen.providers.interfaces import LLMProvider
 
 logger = logging.getLogger(__name__)
+
+
+def _expose_cuda_runtime() -> None:
+    """Let a CUDA build of llama.cpp find NVIDIA's runtime DLLs installed with pip
+    (nvidia-cuda-runtime-cu12, nvidia-cublas-cu12), so no CUDA Toolkit is needed.
+
+    llama_cpp loads its DLLs with the plain Windows search order, which reads PATH,
+    so the folders go on PATH (and add_dll_directory for loaders that use it).
+    """
+    if os.name != "nt":
+        return
+    try:
+        import nvidia  # type: ignore[import-not-found]  # namespace package from the nvidia-* wheels
+    except ImportError:
+        return
+    path = os.environ.get("PATH", "")
+    for base in list(getattr(nvidia, "__path__", [])):
+        for bin_dir in Path(base).glob("*/bin"):
+            if str(bin_dir) not in path:
+                path = str(bin_dir) + os.pathsep + path
+            try:
+                os.add_dll_directory(str(bin_dir))
+            except OSError:
+                pass
+    os.environ["PATH"] = path
 
 # System prompt for intent classification
 CLASSIFIER_PROMPT = """You are an intent classifier for a computer assistant.
@@ -35,6 +62,54 @@ Classify the user's input into one of these categories:
 Respond in JSON: {"intent_category": "...", "confidence": 0.0-1.0, "escalate": true/false, "reason": "..."}
 Set escalate=true if the task is complex, multi-step, or ambiguous.
 """
+
+# --- Heuristic file-search planning -------------------------------------------
+# "find the invoice pdf i downloaded last week" -> file.search. Web searches
+# ("search google for ..."), on-screen lookups ("find the OK button on screen")
+# and "find out ..." questions are deliberately left to the other patterns.
+import re as _re
+
+_SEARCH_LEAD = _re.compile(
+    r"^(?:(?:hey|ok|okay|newgen|please)[,\s]+)*"
+    r"(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?"
+    r"(?P<verb>"
+    r"find(?:\s+me)?|locate|look\s+for|search(?:\s+for)?|"
+    r"where(?:'s|\s+is|\s+are|\s+did\s+i\s+(?:save|put|download))"
+    r")\s+(?P<rest>.+?)[\s?.!]*$",
+    _re.I,
+)
+_SEARCH_WEB_BLOCK = _re.compile(
+    r"\b(?:wikipedia|wiki|google|bing|duckduckgo|youtube|online|web|internet|website|amazon|reddit)\b", _re.I
+)
+_SEARCH_SCREEN_BLOCK = _re.compile(
+    r"\b(?:on\s+(?:the\s+|my\s+)?screen|button|element|menu|icon|tab|window|dialog|link)\b|^click\b", _re.I
+)
+_SEARCH_FILE_HINT = _re.compile(
+    r"\b(?:files?|pdfs?|docx?|docs?|documents?|images?|photos?|pictures?|pics?|screenshots?|videos?|"
+    r"spreadsheets?|xlsx|csv|pptx?|presentations?|slides|zip|txt|mp3|mp4|jpe?g|png|exe|installer|"
+    r"named|called|downloads?|downloaded|desktop|yesterday|today|last\s+week|this\s+week|last\s+month|"
+    r"recent(?:ly)?|on\s+(?:my|this)\s+(?:pc|computer|laptop|machine|drive|disk))\b",
+    _re.I,
+)
+
+
+def _file_search_plan(text: str) -> dict[str, Any] | None:
+    """Return a one-step file.search plan when `text` asks to find a local file."""
+    stripped = (text or "").strip()
+    m = _SEARCH_LEAD.match(stripped)
+    if not m:
+        return None
+    verb = m.group("verb").lower()
+    rest = m.group("rest").strip()
+    low = rest.lower()
+    if not rest or low.startswith("out ") or low == "out":
+        return None
+    if _SEARCH_WEB_BLOCK.search(low) or _SEARCH_SCREEN_BLOCK.search(low):
+        return None
+    # A bare "search ..." is ambiguous (web vs disk): require a file-ish cue.
+    if verb.startswith("search") and not _SEARCH_FILE_HINT.search(low):
+        return None
+    return {"steps": [{"action": "file.search", "target": rest, "value": "", "expect": "search results"}]}
 
 
 class LocalLLMProvider(LLMProvider):
@@ -74,14 +149,29 @@ class LocalLLMProvider(LLMProvider):
     def _load_model(self) -> None:
         """Load the local model."""
         try:
+            _expose_cuda_runtime()
             from llama_cpp import Llama  # type: ignore[import-untyped]
 
-            self._model = Llama(
-                model_path=self._model_path,
-                n_ctx=self._n_ctx,
-                n_gpu_layers=self._n_gpu_layers,
-                verbose=self._verbose,
-            )
+            try:
+                self._model = Llama(
+                    model_path=self._model_path,
+                    n_ctx=self._n_ctx,
+                    n_gpu_layers=self._n_gpu_layers,
+                    verbose=self._verbose,
+                )
+            except Exception as e:
+                # A bigger context needs more (V)RAM for its cache. Rather than losing the
+                # local model entirely, fall back to the old 2048-token window.
+                if self._n_ctx <= 2048:
+                    raise
+                logger.warning("Local LLM did not load with ctx=%d (%s); retrying with 2048", self._n_ctx, e)
+                self._n_ctx = 2048
+                self._model = Llama(
+                    model_path=self._model_path,
+                    n_ctx=self._n_ctx,
+                    n_gpu_layers=self._n_gpu_layers,
+                    verbose=self._verbose,
+                )
             self._available = True
             logger.info(
                 "Local LLM loaded: %s (ctx=%d, gpu_layers=%d)",
@@ -151,9 +241,11 @@ class LocalLLMProvider(LLMProvider):
         import re
         
         # Pattern: create/make/write file with content
+        # Matched on the original text (case-insensitive) so file names and content keep their case.
         file_match = re.search(
-            r'(?:create|make|write)\s+(?:a\s+)?(?:[\w\s]+\s+)?file\s+(?:named?\s+)?([^\s]+?)(?:\s+(?:on|in|at)\s+(?:my\s+)?(\w+))?\s*(?:(?:and|with|containing)\s+(?:write|content|text)?\s*(.+))?$',
-            lower
+            r'(?:create|make|write)\s+(?:a\s+)?(?:[\w\s]+\s+)?file\s+(?:(?:named?|called)\s+)?([^\s]+?)(?:\s+(?:on|in|at)\s+(?:my\s+)?(\w+))?\s*(?:(?:and|with|containing)\s+(?:write|content|text)?\s*(.+))?$',
+            task_description.strip(),
+            re.I,
         )
         if file_match:
             filename = file_match.group(1).strip('\"\'')
@@ -162,6 +254,7 @@ class LocalLLMProvider(LLMProvider):
             
             # Resolve common locations
             import os
+            location = location.lower() if location else location
             if location == "desktop":
                 filepath = os.path.join(os.path.expanduser("~"), "Desktop", filename)
             elif location:
@@ -171,7 +264,7 @@ class LocalLLMProvider(LLMProvider):
             
             # Clean up content - remove quotes and common prefixes
             content = re.sub(r'^["\']|["\']$', '', content.strip())
-            content = re.sub(r'^(?:write|text|content)\s+', '', content.strip())
+            content = re.sub(r'^(?:the\s+)?(?:write|text|content|words)\s+', '', content.strip(), flags=re.I)
             if not content.strip():
                 content = "Hello, World!"
             
@@ -192,6 +285,14 @@ class LocalLLMProvider(LLMProvider):
                 ]
             }
         
+        # --- Local file search ---
+        # "find the invoice pdf i downloaded last week", "where is my resume",
+        # "look for files named report", "search for photos from yesterday"
+        search_plan = _file_search_plan(task_description)
+        if search_plan:
+            logger.info("Heuristic plan: file.search -> %s", search_plan["steps"][0]["target"])
+            return search_plan
+
         # --- Terminal commands ---
         # "run command X", "check python version", "execute X", "what is my python version"
         terminal_patterns = [
@@ -320,7 +421,7 @@ CRITICAL RULES:
 3. Return ONLY valid JSON.
 
 Example:
-{"steps": [{"action": "terminal.run", "target": "python --version", "value": "", "expect": "version output"}]}
+{{"steps": [{{"action": "terminal.run", "target": "python --version", "value": "", "expect": "version output"}}]}}
 
 Task: """ + task_description + failure_msg + "\n\nJSON plan:"
 
@@ -356,19 +457,57 @@ Task: """ + task_description + failure_msg + "\n\nJSON plan:"
             system_prompt = "You are NewGen, a helpful and friendly AI assistant. Answer questions accurately and concisely. Use any background memory or context provided to personalize your response."
             if context:
                 ctx_str = json.dumps(context, indent=2, default=str)
-                system_prompt += f"\n\nContext:\n{ctx_str}"
+                system_prompt += f"\n\nContext:\n{ctx_str[:4000]}"
 
+            prompt, reply_tokens = self._fit_prompt(prompt, system_prompt, 500)
             output = self._model.create_chat_completion(
                 messages=[
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": prompt}
                 ],
-                max_tokens=500,
+                max_tokens=reply_tokens,
                 temperature=0.7,
             )
             return output["choices"][0]["message"]["content"].strip()
         except Exception as e:
             return f"Local reasoning failed: {e}"
+
+    def _fit_prompt(self, prompt: str, system_prompt: str, max_tokens: int) -> tuple[str, int]:
+        """Make the prompt fit the model's context window instead of failing.
+
+        Keeps the start (instructions) and the end (the user's request and any selected
+        text) and drops the middle (older memory) when the prompt is too long. Returns
+        (prompt, max_tokens), shrinking the reply budget a little for small windows.
+        """
+        model = self._model
+        try:
+            n_ctx = int(model.n_ctx()) if hasattr(model, "n_ctx") else self._n_ctx
+            tokenize = model.tokenize
+        except Exception:
+            return prompt, max_tokens
+        reply = min(max_tokens, max(256, n_ctx // 4))
+        overhead = 48  # chat template tokens
+        try:
+            sys_len = len(tokenize(system_prompt.encode("utf-8"), add_bos=False))
+            tokens = tokenize(prompt.encode("utf-8"), add_bos=False)
+        except Exception:
+            return prompt, reply
+        room = n_ctx - sys_len - overhead - reply
+        if len(tokens) <= room:
+            return prompt, reply
+        if room < 64:
+            return prompt[-400:], reply
+        head, tail = int(room * 0.35), room - int(room * 0.35) - 12
+        try:
+            detok = model.detokenize
+            start = detok(tokens[:head]).decode("utf-8", errors="ignore")
+            end = detok(tokens[-tail:]).decode("utf-8", errors="ignore")
+        except Exception:
+            ratio = room / max(1, len(tokens))
+            keep = int(len(prompt) * ratio)
+            start, end = prompt[: int(keep * 0.35)], prompt[-int(keep * 0.65):]
+        logger.info("Local prompt trimmed from %d to ~%d tokens to fit ctx=%d", len(tokens), room, n_ctx)
+        return f"{start}\n…(older context trimmed to fit the local model)…\n{end}", reply
 
     async def generate_stream(self, prompt: str):
         """Stream text generation."""
@@ -393,6 +532,7 @@ Task: """ + task_description + failure_msg + "\n\nJSON plan:"
             "4. DO NOT greet the user by name in every single message. Only use their name if specifically asked. "
             "5. Be concise but warm."
         )
+        prompt, reply_tokens = self._fit_prompt(prompt, system_prompt, 500)
 
         def _generate():
             try:
@@ -401,7 +541,7 @@ Task: """ + task_description + failure_msg + "\n\nJSON plan:"
                         {"role": "system", "content": system_prompt},
                         {"role": "user", "content": prompt}
                     ],
-                    max_tokens=500,
+                    max_tokens=reply_tokens,
                     temperature=0.7,
                     stream=True
                 )
@@ -437,12 +577,13 @@ Task: """ + task_description + failure_msg + "\n\nJSON plan:"
                 "use that information to provide personalized and context-aware responses. "
                 "Be concise but warm."
             )
+            prompt, reply_tokens = self._fit_prompt(prompt, system_prompt, 500)
             output = self._model.create_chat_completion(
                 messages=[
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": prompt}
                 ],
-                max_tokens=500,
+                max_tokens=reply_tokens,
                 temperature=0.7,
             )
             return output["choices"][0]["message"]["content"].strip()

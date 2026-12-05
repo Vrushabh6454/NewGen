@@ -1,6 +1,10 @@
+from __future__ import annotations
+
 import logging
-from typing import Any, Dict, Optional
-from playwright.async_api import Page
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from playwright.async_api import Page
 
 logger = logging.getLogger(__name__)
 

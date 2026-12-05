@@ -77,14 +77,15 @@ class TestIntentRouting:
         )
         assert router.route(intent) == RouteDecision.DETERMINISTIC
 
-    def test_screen_query_routes_local(self):
+    def test_screen_query_is_deterministic(self):
+        """Screen queries go through the perception hierarchy, not a model route."""
         router = ModelRouter()
         intent = Intent(
             raw_input="what's on my screen",
             intent_category=IntentCategory.SCREEN_QUERY,
             confidence=0.9,
         )
-        assert router.route(intent) == RouteDecision.LOCAL
+        assert router.route(intent) == RouteDecision.DETERMINISTIC
 
 
 class TestConnectivity:

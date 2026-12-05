@@ -2,22 +2,14 @@
 
 import pytest
 
-from newgen.core.kernel import AgentKernel
-
 
 class TestKernelDeterministicPath:
     """Test the deterministic fast path — no model call needed."""
 
-    @pytest.fixture
-    def kernel(self):
-        k = AgentKernel()
-        k.initialize()
-        return k
-
     @pytest.mark.asyncio
     async def test_help_command(self, kernel):
         result = await kernel.process("help")
-        assert "Phase 0" in result
+        assert "NewGen commands" in result
         assert "open" in result.lower()
 
     @pytest.mark.asyncio
@@ -47,3 +39,8 @@ class TestKernelDeterministicPath:
         # Should attempt perception, may fail in test env but shouldn't crash
         assert isinstance(result, str)
         assert len(result) > 0
+
+    @pytest.mark.asyncio
+    async def test_no_llm_reply_explains_setup(self, kernel):
+        result = await kernel.process("tell me a joke")
+        assert "No language model is configured" in result

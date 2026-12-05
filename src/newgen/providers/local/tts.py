@@ -1,7 +1,6 @@
 import logging
 import io
 import wave
-import numpy as np
 
 logger = logging.getLogger(__name__)
 

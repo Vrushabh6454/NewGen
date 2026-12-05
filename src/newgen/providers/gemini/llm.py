@@ -19,6 +19,7 @@ import json
 import logging
 from typing import Any
 
+from newgen.governance.cost_budget import BudgetExceededError, CostGovernor, estimate_cost
 from newgen.providers.interfaces import LLMProvider
 
 logger = logging.getLogger(__name__)
@@ -69,16 +70,21 @@ class GeminiLLMProvider(LLMProvider):
     def __init__(
         self,
         api_key: str = "",
-        model: str = "gemini-2.5-flash",
+        model: str = "gemini-3.8-flash",
+        cost_governor: CostGovernor | None = None,
     ) -> None:
         """Initialize the Gemini LLM provider.
 
         Args:
             api_key: Gemini API key.
             model: Model name — CONFIGURABLE, not hard-coded.
+            cost_governor: Optional budget gate. When set, every cloud call is
+                refused with ``BudgetExceededError`` once the budget is spent,
+                and token usage is recorded after each call.
         """
         self._api_key = api_key
         self._model_name = model
+        self._cost_governor = cost_governor
         self._client: Any = None
         self._available = False
 
@@ -97,6 +103,25 @@ class GeminiLLMProvider(LLMProvider):
             logger.warning("Failed to initialize Gemini client: %s", e)
             self._available = False
 
+    def _check_budget(self) -> None:
+        """Raise BudgetExceededError if the governor refuses a text call."""
+        if self._cost_governor is not None and not self._cost_governor.can_make_call("text"):
+            raise BudgetExceededError("daily/monthly Gemini budget reached")
+
+    def _record_usage(self, usage: Any) -> None:
+        """Record token usage from a response's ``usage_metadata`` (may be None)."""
+        if self._cost_governor is None:
+            return
+        input_tokens, output_tokens = _usage_tokens(usage)
+        try:
+            self._cost_governor.record_usage(
+                tokens=input_tokens + output_tokens,
+                cost_usd=estimate_cost(self._model_name, input_tokens, output_tokens),
+                call_type="text",
+            )
+        except Exception as e:  # never let accounting break a successful call
+            logger.warning("Failed to record Gemini usage: %s", e)
+
     async def classify(self, text: str) -> dict[str, Any]:
         """Intent classification via Gemini (used when local model unavailable).
 
@@ -111,11 +136,13 @@ class GeminiLLMProvider(LLMProvider):
                 "reason": "Gemini unavailable",
             }
 
+        self._check_budget()
         try:
             response = await self._client.aio.models.generate_content(
                 model=self._model_name,
                 contents=f"{CLASSIFICATION_PROMPT}\n\nUser input: {text}",
             )
+            self._record_usage(getattr(response, "usage_metadata", None))
 
             result_text = response.text.strip()
             start = result_text.find("{")
@@ -142,6 +169,7 @@ class GeminiLLMProvider(LLMProvider):
         if not self._available or self._client is None:
             return {"steps": [{"action": "respond", "target": task_description}]}
 
+        self._check_budget()
         try:
             ctx_str = ""
             if context:
@@ -153,6 +181,7 @@ class GeminiLLMProvider(LLMProvider):
                 model=self._model_name,
                 contents=prompt,
             )
+            self._record_usage(getattr(response, "usage_metadata", None))
 
             result_text = response.text.strip()
 
@@ -174,6 +203,7 @@ class GeminiLLMProvider(LLMProvider):
         if not self._available or self._client is None:
             return "Gemini is not available. Please check your API key and connectivity."
 
+        self._check_budget()
         try:
             full_prompt = prompt
             if context:
@@ -184,6 +214,7 @@ class GeminiLLMProvider(LLMProvider):
                 model=self._model_name,
                 contents=full_prompt,
             )
+            self._record_usage(getattr(response, "usage_metadata", None))
             return response.text.strip()
         except Exception as e:
             logger.error("Gemini reasoning failed: %s", e)
@@ -195,31 +226,66 @@ class GeminiLLMProvider(LLMProvider):
             yield "Gemini is not available."
             return
 
+        self._check_budget()
+        last_usage: Any = None
+        started = False
         try:
             response_stream = await self._client.aio.models.generate_content_stream(
                 model=self._model_name,
                 contents=prompt,
             )
+            started = True
             async for chunk in response_stream:
+                usage = getattr(chunk, "usage_metadata", None)
+                if usage is not None:
+                    last_usage = usage  # final chunk carries cumulative totals
                 if chunk.text:
                     yield chunk.text
         except Exception as e:
             logger.error("Gemini generation stream failed: %s", e)
             raise
+        finally:
+            # Record even if the consumer stops early — tokens were still billed.
+            if started:
+                self._record_usage(last_usage)
+
     async def generate(self, prompt: str) -> str:
         """Simple text generation."""
         if not self._available or self._client is None:
             return "Gemini is not available."
 
+        self._check_budget()
         try:
             response = await self._client.aio.models.generate_content(
                 model=self._model_name,
                 contents=prompt,
             )
+            self._record_usage(getattr(response, "usage_metadata", None))
             return response.text.strip()
         except Exception as e:
             logger.error("Gemini generation failed: %s", e)
             raise
+
+    def ping(self, timeout_seconds: float = 10.0) -> None:
+        """Make one tiny blocking call to check the model is reachable and not overloaded.
+
+        Raises on any failure (no client, budget spent, 503/429, timeout, bad key).
+        Uses the sync client so it can run from a plain background thread.
+        """
+        if not self._available or self._client is None:
+            raise RuntimeError("Gemini client is not initialized")
+        self._check_budget()
+        from google.genai import types  # type: ignore[import-untyped]
+
+        response = self._client.models.generate_content(
+            model=self._model_name,
+            contents="Reply with the single word: ok",
+            config=types.GenerateContentConfig(
+                max_output_tokens=16,
+                http_options=types.HttpOptions(timeout=int(timeout_seconds * 1000)),
+            ),
+        )
+        self._record_usage(getattr(response, "usage_metadata", None))
 
     def get_name(self) -> str:
         """Return provider name with model identifier."""
@@ -228,3 +294,21 @@ class GeminiLLMProvider(LLMProvider):
     def is_available(self) -> bool:
         """Check if Gemini API is reachable."""
         return self._available
+
+
+def _usage_tokens(usage: Any) -> tuple[int, int]:
+    """Extract (input_tokens, output_tokens) from Gemini ``usage_metadata``.
+
+    Output includes thinking tokens (billed as output on 2.5 models).
+    Missing/None fields count as 0.
+    """
+    if usage is None:
+        return 0, 0
+
+    def _int(name: str) -> int:
+        value = getattr(usage, name, None)
+        return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+    input_tokens = _int("prompt_token_count")
+    output_tokens = _int("candidates_token_count") + _int("thoughts_token_count")
+    return input_tokens, output_tokens

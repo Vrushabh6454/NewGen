@@ -9,7 +9,7 @@ logger = logging.getLogger(__name__)
 class FactMemory:
     """Long-term fact memory using SQLite."""
     
-    def __init__(self, db_path: str = None) -> None:
+    def __init__(self, db_path: str | None = None) -> None:
         if db_path is None:
             # Default to .newgen directory in user home
             home = os.path.expanduser("~")
