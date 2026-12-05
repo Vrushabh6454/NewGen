@@ -300,7 +300,11 @@ class LocalLLMProvider(LLMProvider):
         if context and context.get("previous_result"):
             failure_msg = f"\n\nWARNING: Your previous plan failed with this result:\n{context['previous_result']}\nYou MUST change your plan to fix this error."
 
-        plan_prompt = """You are a computer control agent. Given a user task, produce a JSON plan using these tools:
+        import platform
+        import os
+        sys_info = f"Current OS: {platform.system()} | Home directory: {os.path.expanduser('~')}"
+        
+        plan_prompt = f"""You are a computer control agent. Given a user task, produce a JSON plan using these tools:
 - file.write(target, value): Write content to a file path
 - file.read(target): Read a file
 - file.delete(target): Delete a file
@@ -311,8 +315,8 @@ class LocalLLMProvider(LLMProvider):
 - respond(target): Reply with text (ONLY if no tool is needed)
 
 CRITICAL RULES:
-1. If the user's intent is ambiguous or you are missing critical context to execute a task (like unspecified parameters, unknown paths, or unclear goals), ALWAYS use the 'respond' tool to ask a clarifying question before guessing.
-2. Always use absolute paths for file.write and file.read if a specific location (like desktop) is requested and you know the path.
+1. If the user's intent is ambiguous or you are missing critical context, ALWAYS use the 'respond' tool to ask a clarifying question before guessing.
+2. {sys_info}. Always use absolute paths for file.write and file.read if a specific location (like desktop) is requested.
 3. Return ONLY valid JSON.
 
 Example:

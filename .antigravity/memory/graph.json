@@ -162,6 +162,15 @@
     }
   ],
   "nodes": {
+    "download_voice.py": {
+      "detail_file": "nodes/download_voice.py.md",
+      "name": "download_voice.py",
+      "path": "download_voice.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
     "src__newgen____init__.py": {
       "detail_file": "nodes/src__newgen____init__.py.md",
       "name": "__init__.py",
@@ -234,10 +243,82 @@
       "tags": [],
       "type": "file"
     },
+    "src__newgen__core__tool_registry.py": {
+      "detail_file": "nodes/src__newgen__core__tool_registry.py.md",
+      "name": "tool_registry.py",
+      "path": "src\\newgen\\core\\tool_registry.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
     "src__newgen__core__verifier.py": {
       "detail_file": "nodes/src__newgen__core__verifier.py.md",
       "name": "verifier.py",
       "path": "src\\newgen\\core\\verifier.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__decision____init__.py": {
+      "detail_file": "nodes/src__newgen__decision____init__.py.md",
+      "name": "__init__.py",
+      "path": "src\\newgen\\decision\\__init__.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__decision__decision_cache_provider.py": {
+      "detail_file": "nodes/src__newgen__decision__decision_cache_provider.py.md",
+      "name": "decision_cache_provider.py",
+      "path": "src\\newgen\\decision\\decision_cache_provider.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__decision__decision_fabric.py": {
+      "detail_file": "nodes/src__newgen__decision__decision_fabric.py.md",
+      "name": "decision_fabric.py",
+      "path": "src\\newgen\\decision\\decision_fabric.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__decision__decision_provider.py": {
+      "detail_file": "nodes/src__newgen__decision__decision_provider.py.md",
+      "name": "decision_provider.py",
+      "path": "src\\newgen\\decision\\decision_provider.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__decision__decision_request.py": {
+      "detail_file": "nodes/src__newgen__decision__decision_request.py.md",
+      "name": "decision_request.py",
+      "path": "src\\newgen\\decision\\decision_request.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__decision__decision_result.py": {
+      "detail_file": "nodes/src__newgen__decision__decision_result.py.md",
+      "name": "decision_result.py",
+      "path": "src\\newgen\\decision\\decision_result.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__decision__jev_decision_provider.py": {
+      "detail_file": "nodes/src__newgen__decision__jev_decision_provider.py.md",
+      "name": "jev_decision_provider.py",
+      "path": "src\\newgen\\decision\\jev_decision_provider.py",
       "status": "active",
       "summary": "TODO -- not yet described",
       "tags": [],
@@ -270,6 +351,24 @@
       "tags": [],
       "type": "file"
     },
+    "src__newgen__executor__browser_actions.py": {
+      "detail_file": "nodes/src__newgen__executor__browser_actions.py.md",
+      "name": "browser_actions.py",
+      "path": "src\\newgen\\executor\\browser_actions.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__executor__file_actions.py": {
+      "detail_file": "nodes/src__newgen__executor__file_actions.py.md",
+      "name": "file_actions.py",
+      "path": "src\\newgen\\executor\\file_actions.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
     "src__newgen__executor__screen_actions.py": {
       "detail_file": "nodes/src__newgen__executor__screen_actions.py.md",
       "name": "screen_actions.py",
@@ -279,10 +378,100 @@
       "tags": [],
       "type": "file"
     },
+    "src__newgen__executor__terminal_actions.py": {
+      "detail_file": "nodes/src__newgen__executor__terminal_actions.py.md",
+      "name": "terminal_actions.py",
+      "path": "src\\newgen\\executor\\terminal_actions.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
     "src__newgen__experience____init__.py": {
       "detail_file": "nodes/src__newgen__experience____init__.py.md",
       "name": "__init__.py",
       "path": "src\\newgen\\experience\\__init__.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__experience__audio_manager.py": {
+      "detail_file": "nodes/src__newgen__experience__audio_manager.py.md",
+      "name": "audio_manager.py",
+      "path": "src\\newgen\\experience\\audio_manager.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__experience__desktop____init__.py": {
+      "detail_file": "nodes/src__newgen__experience__desktop____init__.py.md",
+      "name": "__init__.py",
+      "path": "src\\newgen\\experience\\desktop\\__init__.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__experience__desktop__app.py": {
+      "detail_file": "nodes/src__newgen__experience__desktop__app.py.md",
+      "name": "app.py",
+      "path": "src\\newgen\\experience\\desktop\\app.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__experience__desktop__bridge.py": {
+      "detail_file": "nodes/src__newgen__experience__desktop__bridge.py.md",
+      "name": "bridge.py",
+      "path": "src\\newgen\\experience\\desktop\\bridge.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__experience__desktop__dialogs.py": {
+      "detail_file": "nodes/src__newgen__experience__desktop__dialogs.py.md",
+      "name": "dialogs.py",
+      "path": "src\\newgen\\experience\\desktop\\dialogs.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__experience__desktop__hotkey.py": {
+      "detail_file": "nodes/src__newgen__experience__desktop__hotkey.py.md",
+      "name": "hotkey.py",
+      "path": "src\\newgen\\experience\\desktop\\hotkey.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__experience__desktop__overlay.py": {
+      "detail_file": "nodes/src__newgen__experience__desktop__overlay.py.md",
+      "name": "overlay.py",
+      "path": "src\\newgen\\experience\\desktop\\overlay.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__experience__desktop__tray.py": {
+      "detail_file": "nodes/src__newgen__experience__desktop__tray.py.md",
+      "name": "tray.py",
+      "path": "src\\newgen\\experience\\desktop\\tray.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__experience__desktop__ui_state.py": {
+      "detail_file": "nodes/src__newgen__experience__desktop__ui_state.py.md",
+      "name": "ui_state.py",
+      "path": "src\\newgen\\experience\\desktop\\ui_state.py",
       "status": "active",
       "summary": "TODO -- not yet described",
       "tags": [],
@@ -333,6 +522,42 @@
       "tags": [],
       "type": "file"
     },
+    "src__newgen__memory__conversation_store.py": {
+      "detail_file": "nodes/src__newgen__memory__conversation_store.py.md",
+      "name": "conversation_store.py",
+      "path": "src\\newgen\\memory\\conversation_store.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__memory__fact_extractor.py": {
+      "detail_file": "nodes/src__newgen__memory__fact_extractor.py.md",
+      "name": "fact_extractor.py",
+      "path": "src\\newgen\\memory\\fact_extractor.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__memory__fact_memory.py": {
+      "detail_file": "nodes/src__newgen__memory__fact_memory.py.md",
+      "name": "fact_memory.py",
+      "path": "src\\newgen\\memory\\fact_memory.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__memory__memory_manager.py": {
+      "detail_file": "nodes/src__newgen__memory__memory_manager.py.md",
+      "name": "memory_manager.py",
+      "path": "src\\newgen\\memory\\memory_manager.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
     "src__newgen__memory__working.py": {
       "detail_file": "nodes/src__newgen__memory__working.py.md",
       "name": "working.py",
@@ -355,6 +580,15 @@
       "detail_file": "nodes/src__newgen__perception__accessibility.py.md",
       "name": "accessibility.py",
       "path": "src\\newgen\\perception\\accessibility.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__perception__dom.py": {
+      "detail_file": "nodes/src__newgen__perception__dom.py.md",
+      "name": "dom.py",
+      "path": "src\\newgen\\perception\\dom.py",
       "status": "active",
       "summary": "TODO -- not yet described",
       "tags": [],
@@ -450,6 +684,42 @@
       "tags": [],
       "type": "file"
     },
+    "src__newgen__providers__local__stt.py": {
+      "detail_file": "nodes/src__newgen__providers__local__stt.py.md",
+      "name": "stt.py",
+      "path": "src\\newgen\\providers\\local\\stt.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__providers__local__tts.py": {
+      "detail_file": "nodes/src__newgen__providers__local__tts.py.md",
+      "name": "tts.py",
+      "path": "src\\newgen\\providers\\local\\tts.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__question__question_manager.py": {
+      "detail_file": "nodes/src__newgen__question__question_manager.py.md",
+      "name": "question_manager.py",
+      "path": "src\\newgen\\question\\question_manager.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__recovery__recovery_manager.py": {
+      "detail_file": "nodes/src__newgen__recovery__recovery_manager.py.md",
+      "name": "recovery_manager.py",
+      "path": "src\\newgen\\recovery\\recovery_manager.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
     "src__newgen__security____init__.py": {
       "detail_file": "nodes/src__newgen__security____init__.py.md",
       "name": "__init__.py",
@@ -481,6 +751,87 @@
       "detail_file": "nodes/src__newgen__security__risk_tiers.py.md",
       "name": "risk_tiers.py",
       "path": "src\\newgen\\security\\risk_tiers.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__task____init__.py": {
+      "detail_file": "nodes/src__newgen__task____init__.py.md",
+      "name": "__init__.py",
+      "path": "src\\newgen\\task\\__init__.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__task__dependency_resolver.py": {
+      "detail_file": "nodes/src__newgen__task__dependency_resolver.py.md",
+      "name": "dependency_resolver.py",
+      "path": "src\\newgen\\task\\dependency_resolver.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__task__task_graph.py": {
+      "detail_file": "nodes/src__newgen__task__task_graph.py.md",
+      "name": "task_graph.py",
+      "path": "src\\newgen\\task\\task_graph.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__task__task_orchestrator.py": {
+      "detail_file": "nodes/src__newgen__task__task_orchestrator.py.md",
+      "name": "task_orchestrator.py",
+      "path": "src\\newgen\\task\\task_orchestrator.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__task__task_state.py": {
+      "detail_file": "nodes/src__newgen__task__task_state.py.md",
+      "name": "task_state.py",
+      "path": "src\\newgen\\task\\task_state.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "src__newgen__task__task_step.py": {
+      "detail_file": "nodes/src__newgen__task__task_step.py.md",
+      "name": "task_step.py",
+      "path": "src\\newgen\\task\\task_step.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "test_audio_thread.py": {
+      "detail_file": "nodes/test_audio_thread.py.md",
+      "name": "test_audio_thread.py",
+      "path": "test_audio_thread.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "test_gemini_key.py": {
+      "detail_file": "nodes/test_gemini_key.py.md",
+      "name": "test_gemini_key.py",
+      "path": "test_gemini_key.py",
+      "status": "active",
+      "summary": "TODO -- not yet described",
+      "tags": [],
+      "type": "file"
+    },
+    "test_tts.py": {
+      "detail_file": "nodes/test_tts.py.md",
+      "name": "test_tts.py",
+      "path": "test_tts.py",
       "status": "active",
       "summary": "TODO -- not yet described",
       "tags": [],
@@ -541,6 +892,6 @@
       "type": "file"
     }
   },
-  "updated_at": "2026-09-22T03:50:54Z",
+  "updated_at": "2026-09-29T07:01:16Z",
   "version": 1
 }

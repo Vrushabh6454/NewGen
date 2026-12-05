@@ -71,7 +71,27 @@ class TaskOrchestrator:
                             elif decision_lower == "fail":
                                 logger.error(f"Goal evaluation escalated to FAIL (Reason: {completion_decision.reason}).")
                                 state.update_status(TaskStatus.FAILED)
-                                yield f"Task failed: {completion_decision.reason}"
+                                
+                                summary_res = ""
+                                final_steps = list(graph.steps.values())
+                                if final_steps:
+                                    last_useful = [s for s in final_steps if s.execution_result and s.type != "respond"]
+                                    if last_useful:
+                                        outputs = []
+                                        for step in last_useful:
+                                            res_str = str(step.execution_result).strip()
+                                            if res_str:
+                                                if len(res_str) > 300:
+                                                    res_str = res_str[:297] + "..."
+                                                outputs.append(f"[{step.type}]: {res_str}")
+                                        summary_res = "\n".join(outputs)
+                                        if len(summary_res) > 1000:
+                                            summary_res = summary_res[:997] + "..."
+                                            
+                                if summary_res:
+                                    yield f"<speak>Task failed: {completion_decision.reason}</speak>\n\nHere is what I found during execution:\n{summary_res}"
+                                else:
+                                    yield f"Task failed: {completion_decision.reason}"
                                 break
                             
                     logger.info("Task fully complete and verified.")

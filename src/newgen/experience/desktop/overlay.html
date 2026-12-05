@@ -46,9 +46,10 @@ body.open #overlay{opacity:1;visibility:visible;transform:translateX(-50%);trans
   position:fixed;right:24px;top:0;bottom:0;margin:auto 0;height:fit-content;
   pointer-events:auto;display:none;width:420px;
   padding:18px 20px;border-radius:18px;
-  background:var(--glass-heavy);border:1px solid var(--line);
-  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 18px 50px -20px #000;
+  background:rgba(14,18,32,0.95);border:1px solid var(--line);
+  box-shadow:0 18px 50px -20px #000;
   font-size:13.5px;line-height:1.6;max-height:85vh;overflow:auto;
+  color:var(--fg);text-shadow:0 1px 2px rgba(0,0,0,0.5);
 }
 #outPanel.on{display:block;animation:inRight .4s forwards}
 #outPanel .hd{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;opacity:.75}
@@ -725,7 +726,12 @@ if(typeof QWebChannel!=='undefined'){
     bridge.responseChunk.connect(function(chunk){appendChunk(chunk);});
     bridge.streamFinished.connect(function(fullText){
       isStreaming=false;fullResponseText=fullText;
-      outBody.textContent=fullText;
+      var safeText = fullResponseText.replace(/<\/?speak>/g, '');
+      if (typeof marked !== 'undefined') {
+        outBody.innerHTML = marked.parse(safeText);
+      } else {
+        outBody.textContent = safeText;
+      }
     });
     bridge.desktopContextChanged.connect(function(jsonStr){
       try{updateDesktopContext(JSON.parse(jsonStr));}catch(e){}
